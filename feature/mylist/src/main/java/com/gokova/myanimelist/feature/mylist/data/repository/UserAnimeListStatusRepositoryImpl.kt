@@ -135,34 +135,39 @@ class UserAnimeListStatusRepositoryImpl
             }
 
         override suspend fun deleteAnimeFromList(animeId: Long): Result<Unit> =
-            syncCoordinator.withLock {
-                withContext(ioDispatcher) {
-                    try {
-                        val response = malApiService.deleteMyListStatus(animeId)
-                        if (response.isSuccessful || response.code() == HTTP_NOT_FOUND) {
-                            userAnimeListDao.deleteUserAnime(animeId)
-                            AppLog.domain.i {
-                                "Successfully removed animeId=$animeId from user list"
+            withContext(ioDispatcher) {
+                val deleteResult =
+                    syncCoordinator.withLock {
+                        try {
+                            val response = malApiService.deleteMyListStatus(animeId)
+                            if (response.isSuccessful || response.code() == HTTP_NOT_FOUND) {
+                                userAnimeListDao.deleteUserAnime(animeId)
+                                AppLog.domain.i {
+                                    "Successfully removed animeId=$animeId from user list"
+                                }
+                                Result.success(Unit)
+                            } else {
+                                val error = HttpException(response)
+                                AppLog.network.e(
+                                    error,
+                                ) { "Failed to delete animeId=$animeId: ${response.code()}" }
+                                Result.failure(error)
                             }
-                            Result.success(Unit)
-                        } else {
-                            val error = HttpException(response)
+                        } catch (ce: CancellationException) {
+                            throw ce
+                        } catch (
+                            @Suppress("TooGenericExceptionCaught") e: Exception,
+                        ) {
                             AppLog.network.e(
-                                error,
-                            ) { "Failed to delete animeId=$animeId: ${response.code()}" }
-                            Result.failure(error)
+                                e,
+                            ) { "Exception while deleting animeId=$animeId from user list" }
+                            Result.failure(e)
                         }
-                    } catch (ce: CancellationException) {
-                        throw ce
-                    } catch (
-                        @Suppress("TooGenericExceptionCaught") e: Exception,
-                    ) {
-                        AppLog.network.e(
-                            e,
-                        ) { "Exception while deleting animeId=$animeId from user list" }
-                        Result.failure(e)
                     }
+                if (deleteResult.isSuccess) {
+                    pendingMutationRepository.discardMutation(animeId)
                 }
+                deleteResult
             }
 
         private suspend fun fetchMissingAnimeEntity(animeId: Long): AnimeEntity? {

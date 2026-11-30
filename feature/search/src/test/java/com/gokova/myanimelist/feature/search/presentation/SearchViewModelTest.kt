@@ -293,6 +293,27 @@ class SearchViewModelTest {
         }
 
     @Test
+    fun `toggleMode without api key does not cancel in-flight standard search`() =
+        runTest(testDispatcher) {
+            fakeAiPreferences.setApiKey(null)
+            fakeRepository.searchLambda = {
+                delay(100.milliseconds)
+                Result.success(SearchResultPage(items = listOf(createTestItem(1L, "Titan"))))
+            }
+
+            viewModel.onQueryChange("Titan")
+            viewModel.onSearch()
+            assertTrue(viewModel.uiState.value is SearchUiState.Searching)
+
+            viewModel.onToggleMode()
+            advanceUntilIdle()
+
+            val state = viewModel.uiState.value
+            assertTrue(state is SearchUiState.Content)
+            assertEquals(1, (state as SearchUiState.Content).animes.size)
+        }
+
+    @Test
     fun toggleModeWithApiKeySwitchesMode() =
         runTest(testDispatcher) {
             fakeAiPreferences.setApiKey("test_key")

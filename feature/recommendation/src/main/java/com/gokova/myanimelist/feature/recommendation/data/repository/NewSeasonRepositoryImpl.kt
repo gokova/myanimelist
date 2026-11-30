@@ -70,8 +70,9 @@ class NewSeasonRepositoryImpl
         override suspend fun scheduleInitialOrPeriodicWork() {
             scheduler.schedulePeriodicWork()
             val currentCount = newSeasonDao.getNewSeasonCount()
+            val hasIncomplete = currentCount > 0 && newSeasonDao.hasIncompleteNewSeasons()
             val userAnimeCount = userAnimeListDao.getAllUserAnime().size
-            if (currentCount == 0 && userAnimeCount >= MIN_USER_LIST_THRESHOLD) {
+            if ((currentCount == 0 || hasIncomplete) && userAnimeCount >= MIN_USER_LIST_THRESHOLD) {
                 scheduler.scheduleInitialCalculation()
             }
         }

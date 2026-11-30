@@ -411,6 +411,21 @@ class PendingMutationRepositoryImplTest {
                 UpdateUserAnimeStatusParams(numWatchedEpisodes = 5),
             )
 
+            // Remote diverged to 8 episodes, causing conflict
+            malApiService.detailsDto =
+                AnimeDetailsDto(
+                    id = animeId,
+                    title = "Test Anime",
+                    myListStatus =
+                        MyListStatusDto(
+                            status = "watching",
+                            numEpisodesWatched = 8,
+                            score = 7,
+                        ),
+                )
+            repository.syncMutation(animeId)
+            assertEquals("CONFLICT", pendingMutationDao.getPendingMutationById(animeId)?.syncState)
+
             val result =
                 repository.resolveConflict(
                     animeId = animeId,
@@ -424,6 +439,12 @@ class PendingMutationRepositoryImplTest {
             val updated = userAnimeListDao.getUserAnimeById(animeId)?.userAnime
             assertEquals(6, updated?.numEpisodesWatched)
             assertTrue(scheduler.scheduleCallCount > 0)
+
+            // Syncing the custom edit now succeeds against remote 8 because baseline advanced to 8
+            val syncResult = repository.syncMutation(animeId)
+            assertTrue(syncResult.isSuccess)
+            assertEquals(6, malApiService.lastEpisodes)
+            assertNull(pendingMutationDao.getPendingMutationById(animeId))
         }
 
     @Test

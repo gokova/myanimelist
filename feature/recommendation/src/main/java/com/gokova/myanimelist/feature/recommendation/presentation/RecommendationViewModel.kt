@@ -96,14 +96,24 @@ class RecommendationViewModel
                 RecommendationEngineState.EmptyInsufficientData ->
                     RecommendationUiState.EmptyInsufficientData(type, labState.config)
                 RecommendationEngineState.EmptyAllCaughtUp ->
-                    RecommendationUiState.EmptyAllCaughtUp(type, labState.config)
+                    RecommendationUiState.EmptyAllCaughtUp(
+                        selectedType = type,
+                        labConfig = labState.config,
+                        isLabOpen = labState.isOpen,
+                        labPreviewCount = labState.previewCount,
+                    )
                 RecommendationEngineState.Calculating ->
                     RecommendationUiState.Calculating(type, labState.config)
                 is RecommendationEngineState.Error ->
                     RecommendationUiState.Error(type, engineState.message, labState.config)
                 is RecommendationEngineState.Ready -> {
                     if (recommendations.isEmpty()) {
-                        RecommendationUiState.EmptyAllCaughtUp(type, labState.config)
+                        RecommendationUiState.EmptyAllCaughtUp(
+                            selectedType = type,
+                            labConfig = labState.config,
+                            isLabOpen = labState.isOpen,
+                            labPreviewCount = labState.previewCount,
+                        )
                     } else {
                         RecommendationUiState.Success(
                             selectedType = type,

@@ -52,7 +52,7 @@ class FetchNewSeasonsWorkerTest {
         fakeUserAnimeListDao = FakeUserAnimeListDao()
         fakeNewSeasonDao = FakeNewSeasonDao()
         fakeIgnoredAnimeDao = FakeIgnoredAnimeDao()
-        fakeAnimeRelationshipDao = FakeAnimeRelationshipDao()
+        fakeAnimeRelationshipDao = FakeAnimeRelationshipDao(fakeNewSeasonDao.animesTable)
         fakeMalApiService = FakeMalApiService()
         fakeSyncTracker = FakeNewSeasonSyncTracker()
         fakeScheduler = FakeNewSeasonScheduler()
@@ -85,7 +85,14 @@ class FetchNewSeasonsWorkerTest {
             fakeMalApiService.detailsMap[1L] =
                 AnimeDetailsDto(id = 1L, title = "Anime 1", relatedAnime = listOf(edge))
             fakeMalApiService.detailsMap[101L] =
-                AnimeDetailsDto(id = 101L, title = "Sequel 101")
+                AnimeDetailsDto(
+                    id = 101L,
+                    title = "Sequel 101",
+                    mediaType = "tv",
+                    status = "currently_airing",
+                    numEpisodes = 12,
+                    mean = 8.45,
+                )
 
             val worker = createWorker()
             val result = worker.doWork()
@@ -94,6 +101,13 @@ class FetchNewSeasonsWorkerTest {
             assertTrue(fakeNewSeasonDao.transactionCalled)
             assertEquals(1, fakeNewSeasonDao.savedNewSeasons.size)
             assertEquals(101L, fakeNewSeasonDao.savedNewSeasons[0].animeId)
+            assertEquals(1, fakeNewSeasonDao.allSavedAnimes.size)
+            val savedAnime = fakeNewSeasonDao.allSavedAnimes[0]
+            assertEquals(101L, savedAnime.id)
+            assertEquals("tv", savedAnime.mediaType)
+            assertEquals("currently_airing", savedAnime.airingStatus)
+            assertEquals(12, savedAnime.numEpisodes)
+            assertEquals(8.45, savedAnime.meanScore ?: 0.0, 0.001)
             assertTrue(
                 fakeAnimeRelationshipDao.savedRelationships.any {
                     it.sourceAnimeId == 1L && it.targetAnimeId == 101L
@@ -878,9 +892,11 @@ class FetchNewSeasonsWorkerTest {
     private class FakeNewSeasonDao : NewSeasonDao {
         var existingNewSeasonIds: List<Long> = emptyList()
         var existingAnimeIdsInDb: Set<Long> = emptySet()
+        val animesTable = mutableMapOf<Long, AnimeEntity>()
         var parentChildMap: Map<Long, List<Long>> = emptyMap()
         var recordedCutoffTimestamp: Long = -1L
         var obsoleteAnimeIds: List<Long> = emptyList()
+        val allSavedAnimes = mutableListOf<AnimeEntity>()
         val allSavedNewSeasons = mutableListOf<NewSeasonAnimeEntity>()
         val allDiscardedAnimeIds = mutableListOf<Long>()
         var transactionCalled: Boolean = false
@@ -896,7 +912,10 @@ class FetchNewSeasonsWorkerTest {
         }
 
         override suspend fun getExistingAnimeIds(animeIds: List<Long>): List<Long> =
-            animeIds.filter { it in existingAnimeIdsInDb }
+            animeIds.filter { id ->
+                id in existingAnimeIdsInDb ||
+                    animesTable[id]?.let { it.mediaType != null || it.airingStatus != null } == true
+            }
 
         override suspend fun deleteNewSeasons(animeIds: List<Long>): Int = animeIds.size
 
@@ -906,6 +925,8 @@ class FetchNewSeasonsWorkerTest {
             discardedAnimeIds: List<Long>,
         ) {
             transactionCalled = true
+            allSavedAnimes.addAll(animes)
+            animes.forEach { animesTable[it.id] = it }
             allSavedNewSeasons.addAll(newSeasons)
             allDiscardedAnimeIds.addAll(discardedAnimeIds)
         }
@@ -919,7 +940,11 @@ class FetchNewSeasonsWorkerTest {
 
         override suspend fun getNewSeasonCount(): Int = existingNewSeasonIds.size
 
-        override suspend fun upsertAnimes(animes: List<AnimeEntity>) = Unit
+        override suspend fun hasIncompleteNewSeasons(): Boolean = false
+
+        override suspend fun upsertAnimes(animes: List<AnimeEntity>) {
+            animes.forEach { animesTable[it.id] = it }
+        }
 
         override suspend fun upsertNewSeasons(items: List<NewSeasonAnimeEntity>) = Unit
 
@@ -1023,7 +1048,9 @@ class FetchNewSeasonsWorkerTest {
     }
 }
 
-private class FakeAnimeRelationshipDao : AnimeRelationshipDao {
+private class FakeAnimeRelationshipDao(
+    private val sharedAnimesTable: MutableMap<Long, AnimeEntity> = mutableMapOf(),
+) : AnimeRelationshipDao {
     val savedRelationships = mutableListOf<AnimeRelationshipEntity>()
     val savedAnimeStubs = mutableListOf<AnimeEntity>()
 
@@ -1033,6 +1060,11 @@ private class FakeAnimeRelationshipDao : AnimeRelationshipDao {
 
     override suspend fun insertAnimeStubs(animes: List<AnimeEntity>) {
         savedAnimeStubs.addAll(animes)
+        animes.forEach { stub ->
+            if (stub.id !in sharedAnimesTable) {
+                sharedAnimesTable[stub.id] = stub
+            }
+        }
     }
 
     override fun observeHasRelationships(animeId: Long): Flow<Boolean> =

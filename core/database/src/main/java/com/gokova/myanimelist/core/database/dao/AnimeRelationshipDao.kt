@@ -49,7 +49,13 @@ interface AnimeRelationshipDao {
     @Query("SELECT * FROM animes WHERE id IN (:animeIds)")
     fun observeAnimeEntitiesByIds(animeIds: Set<Long>): Flow<List<AnimeEntity>>
 
-    @Query("SELECT id FROM animes WHERE id IN (:animeIds)")
+    @Query(
+        """
+        SELECT id FROM animes
+        WHERE id IN (:animeIds)
+          AND (media_type IS NOT NULL OR airing_status IS NOT NULL)
+        """,
+    )
     suspend fun getExistingAnimeIds(animeIds: Set<Long>): List<Long>
 
     @Transaction

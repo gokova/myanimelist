@@ -25,9 +25,9 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SearchBar
 import androidx.compose.material3.SearchBarDefaults
 import androidx.compose.material3.SearchBarState
+import androidx.compose.material3.SearchBarValue
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberSearchBarState
@@ -225,24 +225,22 @@ private fun SearchBarContainer(
     inputActions: SearchInputActions,
     modifier: Modifier = Modifier,
 ) {
-    val searchBarState = rememberSearchBarState()
-    SearchBar(
-        state = searchBarState,
-        inputField = {
-            SearchInputField(
-                searchBarState = searchBarState,
-                textFieldState = textFieldState,
-                canSearch = canSearch,
-                focusRequester = focusRequester,
-                inputActions = inputActions,
-            )
-        },
+    val searchBarState = rememberSearchBarState(initialValue = SearchBarValue.Expanded)
+    Surface(
         modifier = modifier.fillMaxWidth(),
-        colors =
-            SearchBarDefaults.colors(
-                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            ),
-    )
+        shape = SearchBarDefaults.inputFieldShape,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        tonalElevation = SearchBarDefaults.TonalElevation,
+        shadowElevation = SearchBarDefaults.ShadowElevation,
+    ) {
+        SearchInputField(
+            searchBarState = searchBarState,
+            textFieldState = textFieldState,
+            canSearch = canSearch,
+            focusRequester = focusRequester,
+            inputActions = inputActions,
+        )
+    }
 }
 
 @Composable
@@ -314,6 +312,7 @@ private fun SearchInputField(
         },
         modifier =
             Modifier
+                .fillMaxWidth()
                 .focusRequester(focusRequester)
                 .onFocusChanged { focusState ->
                     if (focusState.isFocused) {

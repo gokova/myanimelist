@@ -389,6 +389,31 @@ class AnimeDetailsRepositoryImplTest {
             assertTrue(hasFranchise)
         }
 
+    @Test
+    fun `observeAnimeDetails ignores untracked relationship stub until fresh details fetched`() =
+        runTest(testDispatcher) {
+            val stubId = 200L
+            val stubEntity =
+                AnimeEntity(
+                    id = stubId,
+                    title = "Stub Sequel",
+                    titleEnglish = null,
+                    mainPictureMedium = null,
+                    mainPictureLarge = null,
+                    mediaType = null,
+                    airingStatus = null,
+                    numEpisodes = null,
+                    startSeasonYear = null,
+                    startSeasonSeason = null,
+                    meanScore = null,
+                )
+            fakeDao.upsertAnimes(listOf(stubEntity))
+
+            // Untracked stub should not be emitted as cached details
+            val initialDetails = repository.observeAnimeDetails(stubId).first()
+            assertEquals(null, initialDetails)
+        }
+
     private class FakeUserAnimeListDao : UserAnimeListDao {
         val animeEntities = mutableMapOf<Long, MutableStateFlow<AnimeEntity?>>()
         val userAnimeItems = mutableMapOf<Long, MutableStateFlow<UserAnimeListItem?>>()

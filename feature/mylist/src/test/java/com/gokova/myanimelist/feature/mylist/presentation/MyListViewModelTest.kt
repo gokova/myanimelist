@@ -935,6 +935,59 @@ class MyListViewModelTest {
             collectJob.cancel()
         }
 
+    @Test
+    fun `onReviewConflicts opens conflict sheet even when viewing a different category tab`() =
+        runTest {
+            val repository = FakeMyListRepository()
+            val conflictDetails =
+                AnimeConflictDetails(
+                    animeId = 10L,
+                    baseline =
+                        AnimeConflictValues(episodesWatched = 6, status = "watching", score = 7),
+                    device =
+                        AnimeConflictValues(episodesWatched = 12, status = "completed", score = 10),
+                    remote =
+                        AnimeConflictValues(episodesWatched = 8, status = "watching", score = 7),
+                )
+            val completedConflictAnime =
+                createAnime(
+                    id = 10L,
+                    title = "Completed Conflict Anime",
+                    status = UserAnimeStatus.COMPLETED,
+                    score = 10,
+                    watchedEpisodes = 12,
+                ).copy(
+                    pendingMutation =
+                        PendingAnimeMutation(
+                            animeId = 10L,
+                            status = "completed",
+                            numEpisodesWatched = 12,
+                            score = 10,
+                            syncState = SyncMutationState.CONFLICT,
+                            conflictDetails = conflictDetails,
+                        ),
+                )
+            repository.setAnimeList(listOf(completedConflictAnime))
+
+            val viewModel = createViewModel(repository = repository)
+            val collectJob = launch { viewModel.uiState.collect {} }
+            advanceUntilIdle()
+
+            // Switch to WATCHING tab where completedConflictAnime is not in filtered list
+            viewModel.onCategorySelected(ListFilterCategory.WATCHING)
+            advanceUntilIdle()
+            val stateOnWatchingTab = viewModel.uiState.value
+            assertTrue(stateOnWatchingTab.animeList.isEmpty())
+
+            viewModel.onReviewConflicts()
+            advanceUntilIdle()
+
+            val sheetState = viewModel.uiState.value.conflictSheetState
+            assertNotNull(sheetState)
+            assertEquals(10L, sheetState?.animeId)
+            collectJob.cancel()
+        }
+
     private class FakeUserAnimeListStatusRepository : UserAnimeListStatusRepository {
         var lastUpdatedAnimeId: Long? = null
         var lastParams: UpdateUserAnimeStatusParams? = null

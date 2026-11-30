@@ -1,3 +1,5 @@
+@file:Suppress("TooManyFunctions")
+
 package com.gokova.myanimelist.feature.recommendation.presentation
 
 import androidx.compose.foundation.layout.Arrangement
@@ -282,22 +284,9 @@ private fun RecommendationStateContent(
                 )
             }
             is RecommendationUiState.EmptyAllCaughtUp -> {
-                val isNewSeasons = uiState.selectedType == RecommendationType.NEW_SEASONS
-                RecommendationEmptyState(
-                    titleRes =
-                        if (isNewSeasons) {
-                            R.string.new_seasons_empty_all_caught_up_title
-                        } else {
-                            R.string.recommendation_empty_all_caught_up_title
-                        },
-                    subtitleRes =
-                        if (isNewSeasons) {
-                            R.string.new_seasons_empty_all_caught_up_subtitle
-                        } else {
-                            R.string.recommendation_empty_all_caught_up_subtitle
-                        },
-                    actionButtonTextRes = R.string.recommendation_btn_calculate_now,
-                    onActionClick = { onEvent(RecommendationUiEvent.CalculateNow) },
+                RecommendationAllCaughtUpContent(
+                    uiState = uiState,
+                    onEvent = onEvent,
                 )
             }
             is RecommendationUiState.Calculating -> {
@@ -321,6 +310,58 @@ private fun RecommendationStateContent(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun RecommendationAllCaughtUpContent(
+    uiState: RecommendationUiState.EmptyAllCaughtUp,
+    onEvent: (RecommendationUiEvent) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val isNewSeasons = uiState.selectedType == RecommendationType.NEW_SEASONS
+    val hasCustomLabFilters = !isNewSeasons && !uiState.labConfig.isDefault
+    Column(modifier = modifier.fillMaxSize()) {
+        if (!isNewSeasons) {
+            RecommendationHeader(
+                config =
+                    RecommendationHeaderConfig(
+                        count = 0,
+                        selectedType = uiState.selectedType,
+                    ),
+                onRefreshClick = { onEvent(RecommendationUiEvent.Refresh) },
+                labConfig = uiState.labConfig,
+                onTuneClick = { onEvent(RecommendationUiEvent.OpenLab) },
+            )
+        }
+        RecommendationEmptyState(
+            titleRes =
+                if (isNewSeasons) {
+                    R.string.new_seasons_empty_all_caught_up_title
+                } else {
+                    R.string.recommendation_empty_all_caught_up_title
+                },
+            subtitleRes =
+                if (isNewSeasons) {
+                    R.string.new_seasons_empty_all_caught_up_subtitle
+                } else {
+                    R.string.recommendation_empty_all_caught_up_subtitle
+                },
+            actionButtonTextRes =
+                if (hasCustomLabFilters) {
+                    R.string.recommendation_lab_reset
+                } else {
+                    R.string.recommendation_btn_calculate_now
+                },
+            onActionClick = {
+                if (hasCustomLabFilters) {
+                    onEvent(RecommendationUiEvent.ResetLabConfig)
+                } else {
+                    onEvent(RecommendationUiEvent.CalculateNow)
+                }
+            },
+            modifier = Modifier.weight(1f),
+        )
     }
 }
 

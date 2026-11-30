@@ -28,6 +28,8 @@ sealed interface RecommendationUiState {
     data class EmptyAllCaughtUp(
         override val selectedType: RecommendationType = RecommendationType.NEW_SEASONS,
         override val labConfig: RecommendationLabConfig = RecommendationLabConfig(),
+        override val isLabOpen: Boolean = false,
+        override val labPreviewCount: Int? = null,
     ) : RecommendationUiState
 
     data class Calculating(
