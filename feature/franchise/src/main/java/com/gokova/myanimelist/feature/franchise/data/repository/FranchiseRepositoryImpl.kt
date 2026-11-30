@@ -4,9 +4,9 @@ import com.gokova.myanimelist.core.database.dao.AnimeRelationshipDao
 import com.gokova.myanimelist.core.database.dao.IgnoredAnimeDao
 import com.gokova.myanimelist.core.database.dao.UserAnimeListDao
 import com.gokova.myanimelist.core.database.entity.AnimeRelationshipEntity
-import com.gokova.myanimelist.core.database.entity.UserAnimeListEntity
 import com.gokova.myanimelist.core.domain.logging.AppLog
-import com.gokova.myanimelist.core.network.api.MalApiService
+import com.gokova.myanimelist.core.domain.model.UpdateUserAnimeStatusParams
+import com.gokova.myanimelist.core.domain.repository.UserAnimeListStatusRepository
 import com.gokova.myanimelist.core.network.di.IoDispatcher
 import com.gokova.myanimelist.feature.franchise.domain.model.FranchiseGraph
 import com.gokova.myanimelist.feature.franchise.domain.repository.FranchiseRepository
@@ -44,7 +44,7 @@ class FranchiseRepositoryImpl
         private val animeRelationshipDao: AnimeRelationshipDao,
         private val userAnimeListDao: UserAnimeListDao,
         private val ignoredAnimeDao: IgnoredAnimeDao,
-        private val malApiService: MalApiService,
+        private val userAnimeListStatusRepository: UserAnimeListStatusRepository,
         private val getFranchiseGraphUseCase: GetFranchiseGraphUseCase,
         @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
     ) : FranchiseRepository {
@@ -116,24 +116,11 @@ class FranchiseRepositoryImpl
                     val currentEpisodes = userAnimeItem?.userAnime?.numEpisodesWatched ?: 0
                     val nextEpisodes = currentEpisodes + 1
 
-                    val statusDto =
-                        malApiService.updateMyListStatus(
+                    userAnimeListStatusRepository
+                        .updateAnimeStatus(
                             animeId = animeId,
-                            numWatchedEpisodes = nextEpisodes,
-                        )
-
-                    val updatedEntity =
-                        UserAnimeListEntity(
-                            animeId = animeId,
-                            status =
-                                statusDto.status ?: userAnimeItem?.userAnime?.status ?: "watching",
-                            score = statusDto.score ?: userAnimeItem?.userAnime?.score ?: 0,
-                            numEpisodesWatched = statusDto.numEpisodesWatched ?: nextEpisodes,
-                            updatedAt = statusDto.updatedAt ?: "",
-                            isRewatching = statusDto.isRewatching ?: false,
-                        )
-                    userAnimeListDao.upsertUserAnimeList(listOf(updatedEntity))
-                    Result.success(Unit)
+                            params = UpdateUserAnimeStatusParams(numWatchedEpisodes = nextEpisodes),
+                        ).map {}
                 } catch (ce: CancellationException) {
                     throw ce
                 } catch (

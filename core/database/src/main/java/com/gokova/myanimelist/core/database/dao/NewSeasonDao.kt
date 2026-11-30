@@ -40,6 +40,19 @@ interface NewSeasonDao {
 
     @Query(
         """
+        SELECT EXISTS(
+            SELECT 1 FROM new_season_animes ns
+            INNER JOIN animes a ON ns.anime_id = a.id
+            WHERE ns.anime_id NOT IN (SELECT anime_id FROM ignored_animes)
+              AND a.media_type IS NULL
+              AND a.airing_status IS NULL
+        )
+        """,
+    )
+    suspend fun hasIncompleteNewSeasons(): Boolean
+
+    @Query(
+        """
         SELECT anime_id FROM new_season_animes
         WHERE (:parentIds IS NULL OR parent_anime_id IN (:parentIds))
         """,
@@ -60,7 +73,13 @@ interface NewSeasonDao {
     @Upsert
     suspend fun upsertNewSeasons(items: List<NewSeasonAnimeEntity>)
 
-    @Query("SELECT id FROM animes WHERE id IN (:animeIds)")
+    @Query(
+        """
+        SELECT id FROM animes
+        WHERE id IN (:animeIds)
+          AND (media_type IS NOT NULL OR airing_status IS NOT NULL)
+        """,
+    )
     suspend fun getExistingAnimeIds(animeIds: List<Long>): List<Long>
 
     @Query("DELETE FROM new_season_animes WHERE anime_id IN (:animeIds)")

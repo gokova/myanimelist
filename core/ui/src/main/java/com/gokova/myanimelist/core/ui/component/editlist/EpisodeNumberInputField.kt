@@ -107,6 +107,9 @@ private fun SyncEpisodesWithState(
     textFieldState: TextFieldState,
     onEpisodesChange: (Int) -> Unit,
 ) {
+    val latestEpisodesWatched by rememberUpdatedState(episodesWatched)
+    val latestOnEpisodesChange by rememberUpdatedState(onEpisodesChange)
+
     LaunchedEffect(episodesWatched) {
         val currentText = textFieldState.text.toString()
         if (!isFocused || currentText.toIntOrNull() != episodesWatched) {
@@ -130,8 +133,8 @@ private fun SyncEpisodesWithState(
             .collect { text ->
                 if (text.isNotEmpty()) {
                     val parsed = text.toIntOrNull()
-                    if (parsed != null && parsed != episodesWatched) {
-                        onEpisodesChange(parsed)
+                    if (parsed != null && parsed != latestEpisodesWatched) {
+                        latestOnEpisodesChange(parsed)
                     }
                 }
             }

@@ -30,7 +30,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 @Singleton
-@Suppress("TooManyFunctions", "LongParameterList")
+@Suppress("TooManyFunctions", "LongParameterList", "LargeClass")
 class PendingMutationRepositoryImpl
     @Inject
     constructor(
@@ -114,11 +114,6 @@ class PendingMutationRepositoryImpl
             existing: PendingUserAnimeMutationEntity?,
             params: UpdateUserAnimeStatusParams,
         ): Pair<UserAnimeListEntity, PendingUserAnimeMutationEntity> {
-            val baselineStatus = existing?.baselineStatus ?: current.status
-            val baselineEp = existing?.baselineEpisodes ?: current.numEpisodesWatched
-            val baselineScore = existing?.baselineScore ?: current.score
-            val baselineRewatch = existing?.baselineIsRewatching ?: current.isRewatching
-
             val desiredStatus = params.status ?: existing?.status ?: current.status
             val desiredEp =
                 params.numWatchedEpisodes ?: existing?.numEpisodesWatched
@@ -135,20 +130,67 @@ class PendingMutationRepositoryImpl
                     isRewatching = desiredRewatch,
                 )
             val mutation =
-                PendingUserAnimeMutationEntity(
-                    animeId = animeId,
-                    status = desiredStatus,
-                    numEpisodesWatched = desiredEp,
-                    score = desiredScore,
-                    isRewatching = desiredRewatch,
-                    baselineStatus = baselineStatus,
-                    baselineEpisodes = baselineEp,
-                    baselineScore = baselineScore,
-                    baselineIsRewatching = baselineRewatch,
-                    syncState = PendingUserAnimeMutationEntity.SYNC_STATE_PENDING,
-                )
+                buildCoalescedMutation(animeId, current, existing, updatedUserAnime)
             return updatedUserAnime to mutation
         }
+
+        private fun buildCoalescedMutation(
+            animeId: Long,
+            current: UserAnimeListEntity,
+            existing: PendingUserAnimeMutationEntity?,
+            desired: UserAnimeListEntity,
+        ): PendingUserAnimeMutationEntity {
+            val isConflict =
+                existing?.syncState == PendingUserAnimeMutationEntity.SYNC_STATE_CONFLICT
+            return PendingUserAnimeMutationEntity(
+                animeId = animeId,
+                status = desired.status,
+                numEpisodesWatched = desired.numEpisodesWatched,
+                score = desired.score,
+                isRewatching = desired.isRewatching,
+                baselineStatus =
+                    resolveBaseline(
+                        isConflict,
+                        existing?.remoteStatus,
+                        existing?.baselineStatus,
+                        current.status,
+                    ),
+                baselineEpisodes =
+                    resolveBaseline(
+                        isConflict,
+                        existing?.remoteEpisodes,
+                        existing?.baselineEpisodes,
+                        current.numEpisodesWatched,
+                    ),
+                baselineScore =
+                    resolveBaseline(
+                        isConflict,
+                        existing?.remoteScore,
+                        existing?.baselineScore,
+                        current.score,
+                    ),
+                baselineIsRewatching =
+                    resolveBaseline(
+                        isConflict,
+                        existing?.remoteIsRewatching,
+                        existing?.baselineIsRewatching,
+                        current.isRewatching,
+                    ),
+                syncState = PendingUserAnimeMutationEntity.SYNC_STATE_PENDING,
+            )
+        }
+
+        private fun <T> resolveBaseline(
+            isConflict: Boolean,
+            remote: T?,
+            baseline: T?,
+            current: T,
+        ): T =
+            if (isConflict) {
+                remote ?: baseline ?: current
+            } else {
+                baseline ?: current
+            }
 
         override suspend fun resolveConflict(
             animeId: Long,

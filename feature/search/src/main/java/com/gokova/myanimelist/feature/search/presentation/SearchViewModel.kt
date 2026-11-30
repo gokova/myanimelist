@@ -107,7 +107,7 @@ class SearchViewModel
                 }
         }
 
-        private suspend fun handleSearchSuccess(
+        private fun handleSearchSuccess(
             page: SearchResultPage,
             requestId: Long,
             submittedQuery: String,
@@ -278,9 +278,6 @@ class SearchViewModel
         }
 
         fun onToggleMode() {
-            activeRequestId++
-            searchJob?.cancel()
-            paginationJob?.cancel()
             viewModelScope.launch {
                 val current = _uiState.value
                 if (current.mode == SearchMode.STANDARD) {
@@ -289,26 +286,66 @@ class SearchViewModel
                         setMissingKeyDialogVisible(true)
                         return@launch
                     }
-                    if (aiState is SearchUiState.AiSearching) {
-                        aiState =
-                            SearchUiState.AiInitial(
-                                query = aiState.query,
-                                aiPrompt = aiState.aiPrompt,
-                            )
-                    }
+                    activeRequestId++
+                    searchJob?.cancel()
+                    paginationJob?.cancel()
+                    val latestStandard = _uiState.value
+                    standardState =
+                        sanitizePausedStandardState(latestStandard, latestStandard.aiPrompt)
+                    aiState = sanitizePausedAiState(aiState, latestStandard.query)
                     _uiState.value = aiState
                 } else {
-                    if (standardState is SearchUiState.Searching) {
-                        standardState =
-                            SearchUiState.Initial(
-                                query = standardState.query,
-                                aiPrompt = standardState.aiPrompt,
-                            )
-                    }
+                    activeRequestId++
+                    searchJob?.cancel()
+                    paginationJob?.cancel()
+                    val latestAi = _uiState.value
+                    aiState = sanitizePausedAiState(latestAi, latestAi.query)
+                    standardState =
+                        sanitizePausedStandardState(standardState, latestAi.aiPrompt)
                     _uiState.value = standardState
                 }
             }
         }
+
+        private fun sanitizePausedStandardState(
+            state: SearchUiState,
+            currentPrompt: String,
+        ): SearchUiState =
+            when (state) {
+                is SearchUiState.Searching ->
+                    SearchUiState.Initial(
+                        query = state.query,
+                        aiPrompt = currentPrompt,
+                    )
+                is SearchUiState.Content ->
+                    state.copy(
+                        aiPrompt = currentPrompt,
+                        isReplacing = false,
+                        replacementQuery = null,
+                        isLoadingMore = false,
+                    )
+                is SearchUiState.Initial -> state.copy(aiPrompt = currentPrompt)
+                is SearchUiState.Empty -> state.copy(aiPrompt = currentPrompt)
+                is SearchUiState.Error -> state.copy(aiPrompt = currentPrompt)
+                else -> state
+            }
+
+        private fun sanitizePausedAiState(
+            state: SearchUiState,
+            currentQuery: String,
+        ): SearchUiState =
+            when (state) {
+                is SearchUiState.AiSearching ->
+                    SearchUiState.AiInitial(
+                        query = currentQuery,
+                        aiPrompt = state.aiPrompt,
+                    )
+                is SearchUiState.AiInitial -> state.copy(query = currentQuery)
+                is SearchUiState.AiContent -> state.copy(query = currentQuery)
+                is SearchUiState.AiEmpty -> state.copy(query = currentQuery)
+                is SearchUiState.AiError -> state.copy(query = currentQuery)
+                else -> state
+            }
 
         fun onAiPromptChange(newPrompt: String) {
             val updated =

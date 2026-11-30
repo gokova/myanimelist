@@ -34,12 +34,15 @@ class NewSeasonRepositoryImplTest {
     private class FakeNewSeasonDao : NewSeasonDao {
         val newSeasonsFlow = MutableStateFlow<List<NewSeasonAnimeItem>>(emptyList())
         val countFlow = MutableStateFlow(0)
+        var hasIncomplete = false
 
         override fun observeNewSeasons(): Flow<List<NewSeasonAnimeItem>> = newSeasonsFlow
 
         override fun observeNewSeasonCount(): Flow<Int> = countFlow
 
         override suspend fun getNewSeasonCount(): Int = countFlow.value
+
+        override suspend fun hasIncompleteNewSeasons(): Boolean = hasIncomplete
 
         override suspend fun getNewSeasonAnimeIds(parentIds: List<Long>?): List<Long> = emptyList()
 
@@ -382,6 +385,19 @@ class NewSeasonRepositoryImplTest {
 
             assertTrue(fakeScheduler.periodicScheduled)
             assertFalse(fakeScheduler.initialScheduled)
+        }
+
+    @Test
+    fun `scheduleInitialOrPeriodicWork triggers initial work when incomplete seasons exist`() =
+        runTest {
+            fakeUserAnimeListDao.userAnimeFlow.value = (1L..5L).map { createUserItem(it) }
+            fakeNewSeasonDao.countFlow.value = 3
+            fakeNewSeasonDao.hasIncomplete = true
+
+            repository.scheduleInitialOrPeriodicWork()
+
+            assertTrue(fakeScheduler.periodicScheduled)
+            assertTrue(fakeScheduler.initialScheduled)
         }
 
     @Test

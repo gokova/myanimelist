@@ -52,6 +52,7 @@ class MyListViewModel
         private val editingSheetState = MutableStateFlow<EditAnimeStatusSheetState?>(null)
         private val savingProgressAnimeIds = MutableStateFlow<Set<Long>>(emptySet())
         private val conflictSheetState = MutableStateFlow<ConflictSheetState?>(null)
+        private var latestAllAnime: List<UserAnime> = emptyList()
 
         private val eventChannel = Channel<MyListUiEvent>(Channel.BUFFERED)
         val events = eventChannel.receiveAsFlow()
@@ -68,6 +69,7 @@ class MyListViewModel
 
         private val listStateFlow =
             combine(allAnimeFlow, filteredAnimeFlow) { allAnime, filteredAnime ->
+                latestAllAnime = allAnime
                 allAnime to filteredAnime
             }
 
@@ -356,11 +358,23 @@ class MyListViewModel
             val sheet = conflictSheetState.value ?: return
             conflictSheetState.update { it?.copy(isResolving = true) }
             viewModelScope.launch {
-                pendingMutationInteractor.resolveAnimeConflict(
-                    animeId = sheet.animeId,
-                    resolution = ConflictResolution.KeepDevice,
-                )
-                conflictSheetState.value = null
+                val result =
+                    pendingMutationInteractor.resolveAnimeConflict(
+                        animeId = sheet.animeId,
+                        resolution = ConflictResolution.KeepDevice,
+                    )
+                result
+                    .onSuccess {
+                        conflictSheetState.value = null
+                    }.onFailure {
+                        conflictSheetState.update { it?.copy(isResolving = false) }
+                        eventChannel.send(
+                            MyListUiEvent.ShowSnackbar(
+                                messageRes = CoreUiR.string.edit_list_status_update_error,
+                                isError = true,
+                            ),
+                        )
+                    }
             }
         }
 
@@ -378,7 +392,9 @@ class MyListViewModel
 
         fun onResolveConflictCustomEdit() {
             val sheet = conflictSheetState.value ?: return
-            val anime = uiState.value.animeList.find { it.id == sheet.animeId }
+            val anime =
+                uiState.value.animeList.find { it.id == sheet.animeId }
+                    ?: latestAllAnime.find { it.id == sheet.animeId }
             conflictSheetState.value = null
             if (anime != null) {
                 setEditingAnime(anime)
@@ -394,6 +410,8 @@ class MyListViewModel
         fun onReviewConflicts() {
             val conflicted =
                 uiState.value.animeList.find {
+                    it.pendingMutation?.syncState == SyncMutationState.CONFLICT
+                } ?: latestAllAnime.find {
                     it.pendingMutation?.syncState == SyncMutationState.CONFLICT
                 }
             if (conflicted != null) {

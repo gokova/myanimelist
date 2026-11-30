@@ -59,9 +59,11 @@ class AnimeDetailsRepositoryImpl
                     userScore = userAnimeItem?.userAnime?.score?.takeIf { it > 0 },
                     numWatchedEpisodes = userAnimeItem?.userAnime?.numEpisodesWatched ?: 0,
                     isRewatching = userAnimeItem?.userAnime?.isRewatching ?: false,
-                ) ?: entity?.let {
-                    AnimeDetailsMapper.toDomain(it, userAnimeItem?.userAnime)
-                }
+                ) ?: entity
+                    ?.takeIf { !it.isStubEntity() || userAnimeItem != null }
+                    ?.let {
+                        AnimeDetailsMapper.toDomain(it, userAnimeItem?.userAnime)
+                    }
             }.flowOn(ioDispatcher)
 
         override fun observeHasFranchise(animeId: Long): Flow<Boolean> =
@@ -159,7 +161,8 @@ class AnimeDetailsRepositoryImpl
             }
 
         private suspend fun resolveMissingAnimeEntity(animeId: Long): AnimeEntity? {
-            if (userAnimeListDao.getAnimeEntityById(animeId) != null) return null
+            val existing = userAnimeListDao.getAnimeEntityById(animeId)
+            if (existing != null && !existing.isStubEntity()) return null
             return freshEntityCache.value[animeId] ?: run {
                 val dto = malApiService.getAnimeDetails(animeId)
                 AnimeDetailsMapper.toAnimeEntity(dto).also { fetched ->
@@ -167,6 +170,15 @@ class AnimeDetailsRepositoryImpl
                 }
             }
         }
+
+        private fun AnimeEntity.isStubEntity(): Boolean =
+            mediaType == null &&
+                airingStatus == null &&
+                numEpisodes == null &&
+                startSeasonYear == null &&
+                meanScore == null &&
+                synopsis == null &&
+                genres == null
 
         private fun isRemoteStatusOlderThanLocal(
             remoteUpdatedAt: String?,
