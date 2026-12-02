@@ -3,7 +3,9 @@ package com.gokova.myanimelist.feature.profile.di
 import com.gokova.myanimelist.core.domain.repository.ProfileRepository
 import com.gokova.myanimelist.core.domain.usecase.ObserveUserProfileUseCase
 import com.gokova.myanimelist.core.domain.usecase.RefreshUserProfileUseCase
+import com.gokova.myanimelist.feature.profile.data.repository.AiSettingsRepositoryImpl
 import com.gokova.myanimelist.feature.profile.data.repository.ProfileRepositoryImpl
+import com.gokova.myanimelist.feature.profile.domain.repository.AiSettingsRepository
 import dagger.Binds
 import dagger.Module
 import dagger.Provides
@@ -19,6 +21,12 @@ abstract class ProfileModule {
     abstract fun bindProfileRepository(
         profileRepositoryImpl: ProfileRepositoryImpl,
     ): ProfileRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindAiSettingsRepository(
+        aiSettingsRepositoryImpl: AiSettingsRepositoryImpl,
+    ): AiSettingsRepository
 }
 
 @Module

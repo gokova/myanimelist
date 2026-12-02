@@ -1,25 +1,23 @@
 package com.gokova.myanimelist.feature.profile.domain.usecase
 
-import com.gokova.myanimelist.core.ai.client.AiSearchClient
-import com.gokova.myanimelist.core.datastore.AiPreferences
+import com.gokova.myanimelist.feature.profile.domain.repository.AiSettingsRepository
 import kotlinx.coroutines.flow.Flow
 import javax.inject.Inject
 
 class ManageAiApiKeyUseCase
     @Inject
     constructor(
-        private val aiPreferences: AiPreferences,
-        private val aiSearchClient: AiSearchClient,
+        private val aiSettingsRepository: AiSettingsRepository,
     ) {
-        val apiKey: Flow<String?> = aiPreferences.geminiApiKey
+        val apiKey: Flow<String?> = aiSettingsRepository.apiKey
 
         suspend fun saveKey(key: String) {
-            aiPreferences.setGeminiApiKey(key)
+            aiSettingsRepository.saveKey(key)
         }
 
         suspend fun clearKey() {
-            aiPreferences.clearGeminiApiKey()
+            aiSettingsRepository.clearKey()
         }
 
-        suspend fun testKey(key: String): Result<Unit> = aiSearchClient.validateApiKey(key)
+        suspend fun testKey(key: String): Result<Unit> = aiSettingsRepository.testKey(key)
     }

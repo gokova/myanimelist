@@ -16,6 +16,7 @@ import com.gokova.myanimelist.feature.recommendation.domain.usecase.Recommendati
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -46,6 +47,7 @@ class RecommendationViewModel
         private val draftLabConfig = MutableStateFlow(RecommendationLabConfig())
         private val isLabOpen = MutableStateFlow(false)
         private val labPreviewCount = MutableStateFlow<Int?>(null)
+        private var previewCountJob: Job? = null
 
         init {
             viewModelScope.launch {
@@ -189,6 +191,7 @@ class RecommendationViewModel
                     updateLabPreviewCount(selectedType.value, draftLabConfig.value)
                 }
                 RecommendationUiEvent.CloseLab -> {
+                    previewCountJob?.cancel()
                     draftLabConfig.value = appliedLabConfig.value
                     isLabOpen.value = false
                     labPreviewCount.value = null
@@ -198,12 +201,14 @@ class RecommendationViewModel
                     updateLabPreviewCount(selectedType.value, event.config)
                 }
                 is RecommendationUiEvent.ApplyLabConfig -> {
+                    previewCountJob?.cancel()
                     appliedLabConfig.value = event.config
                     draftLabConfig.value = event.config
                     isLabOpen.value = false
                     labPreviewCount.value = null
                 }
                 RecommendationUiEvent.ResetLabConfig -> {
+                    previewCountJob?.cancel()
                     appliedLabConfig.value = RecommendationLabConfig()
                     draftLabConfig.value = RecommendationLabConfig()
                     isLabOpen.value = false
@@ -216,18 +221,20 @@ class RecommendationViewModel
             type: RecommendationType,
             config: RecommendationLabConfig,
         ) {
-            viewModelScope.launch {
-                try {
-                    val count = recommendations.calculateLabMatchCount(type, config)
-                    labPreviewCount.value = count
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (
-                    @Suppress("TooGenericExceptionCaught") e: Exception,
-                ) {
-                    AppLog.ui.e(e) { "Failed to calculate lab match count" }
+            previewCountJob?.cancel()
+            previewCountJob =
+                viewModelScope.launch {
+                    try {
+                        val count = recommendations.calculateLabMatchCount(type, config)
+                        labPreviewCount.value = count
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (
+                        @Suppress("TooGenericExceptionCaught") e: Exception,
+                    ) {
+                        AppLog.ui.e(e) { "Failed to calculate lab match count" }
+                    }
                 }
-            }
         }
 
         private fun handleMarkNotInterested(event: RecommendationUiEvent.MarkNotInterested) {
@@ -272,14 +279,10 @@ class RecommendationViewModel
         }
 
         private fun handleRefresh() {
-            val isBusy =
-                when (val currentState = uiState.value) {
-                    is RecommendationUiState.Calculating -> true
-                    is RecommendationUiState.Success ->
-                        currentState.isRefreshing || currentState.isQueued
-                    else -> false
-                }
-            if (isBusy) {
+            val currentState = uiState.value
+            val isAlreadyRunning =
+                currentState is RecommendationUiState.Success && currentState.isRefreshing
+            if (isAlreadyRunning) {
                 AppLog.ui.i { "Suppressing duplicate recalculation for ${selectedType.value}" }
                 return
             }

@@ -713,10 +713,10 @@ class FetchNewSeasonsWorker
 
         companion object {
             const val PRUNE_OBSOLETE_WINDOW_MS = 24 * 60 * 60 * 1000L
-            private const val USER_ANIME_BATCH_SIZE = 10
+            private const val USER_ANIME_BATCH_SIZE = 25
             private const val MAX_CANDIDATES_PER_ROOT = 50
             private val syncMutex = Mutex()
-            private const val POLITE_DELAY_MS = 300L
+            private const val POLITE_DELAY_MS = 250L
             private const val RATE_LIMIT_BACKOFF_MS = 1500L
             private const val MAX_ITEM_ATTEMPTS = 2
             private const val BATCH_FLUSH_SIZE = 5

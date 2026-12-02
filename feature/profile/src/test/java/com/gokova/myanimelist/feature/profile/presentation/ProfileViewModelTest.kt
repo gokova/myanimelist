@@ -26,6 +26,7 @@ import com.gokova.myanimelist.core.domain.usecase.RefreshUserProfileUseCase
 import com.gokova.myanimelist.core.domain.usecase.ResolveAnimeConflictUseCase
 import com.gokova.myanimelist.core.domain.usecase.SyncPendingMutationsUseCase
 import com.gokova.myanimelist.feature.profile.R
+import com.gokova.myanimelist.feature.profile.domain.repository.AiSettingsRepository
 import com.gokova.myanimelist.feature.profile.domain.usecase.ManageAiApiKeyUseCase
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -81,7 +82,20 @@ class ProfileViewModelTest {
         observeIgnoredCountUseCase = ObserveIgnoredAnimeCountUseCase(fakeIgnoredRepository)
         exportIgnoredUseCase = ExportIgnoredAnimeUseCase(fakeIgnoredRepository)
         importIgnoredUseCase = ImportIgnoredAnimeUseCase(fakeIgnoredRepository)
-        manageAiApiKeyUseCase = ManageAiApiKeyUseCase(fakeAiPreferences, fakeAiSearchClient)
+        manageAiApiKeyUseCase =
+            ManageAiApiKeyUseCase(
+                object : AiSettingsRepository {
+                    override val apiKey: Flow<String?> = fakeAiPreferences.geminiApiKey
+
+                    override suspend fun saveKey(key: String) =
+                        fakeAiPreferences.setGeminiApiKey(key)
+
+                    override suspend fun clearKey() = fakeAiPreferences.clearGeminiApiKey()
+
+                    override suspend fun testKey(key: String): Result<Unit> =
+                        fakeAiSearchClient.validateApiKey(key)
+                },
+            )
         pendingMutationInteractor =
             PendingMutationInteractor(
                 observePendingMutations =

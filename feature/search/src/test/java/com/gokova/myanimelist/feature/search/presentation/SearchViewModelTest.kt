@@ -1,21 +1,18 @@
 package com.gokova.myanimelist.feature.search.presentation
 
 import com.gokova.myanimelist.core.ai.model.AiException
-import com.gokova.myanimelist.core.datastore.AiPreferences
 import com.gokova.myanimelist.feature.search.R
 import com.gokova.myanimelist.feature.search.domain.model.AiSearchResult
 import com.gokova.myanimelist.feature.search.domain.model.SearchAnimeItem
 import com.gokova.myanimelist.feature.search.domain.model.SearchResultPage
 import com.gokova.myanimelist.feature.search.domain.repository.SearchRepository
 import com.gokova.myanimelist.feature.search.domain.usecase.AiSearchAnimeUseCase
+import com.gokova.myanimelist.feature.search.domain.usecase.HasConfiguredAiApiKeyUseCase
 import com.gokova.myanimelist.feature.search.domain.usecase.LoadMoreSearchResultsUseCase
 import com.gokova.myanimelist.feature.search.domain.usecase.SearchAnimeUseCase
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -37,26 +34,26 @@ import kotlin.time.Duration.Companion.milliseconds
 class SearchViewModelTest {
     private val testDispatcher = StandardTestDispatcher()
     private lateinit var fakeRepository: FakeSearchRepository
-    private lateinit var fakeAiPreferences: FakeAiPreferences
     private lateinit var searchUseCase: SearchAnimeUseCase
     private lateinit var loadMoreUseCase: LoadMoreSearchResultsUseCase
     private lateinit var aiSearchUseCase: AiSearchAnimeUseCase
+    private lateinit var hasConfiguredAiApiKeyUseCase: HasConfiguredAiApiKeyUseCase
     private lateinit var viewModel: SearchViewModel
 
     @Before
     fun setUp() {
         Dispatchers.setMain(testDispatcher)
         fakeRepository = FakeSearchRepository()
-        fakeAiPreferences = FakeAiPreferences()
         searchUseCase = SearchAnimeUseCase(fakeRepository)
         loadMoreUseCase = LoadMoreSearchResultsUseCase(fakeRepository)
         aiSearchUseCase = AiSearchAnimeUseCase(fakeRepository)
+        hasConfiguredAiApiKeyUseCase = HasConfiguredAiApiKeyUseCase(fakeRepository)
         viewModel =
             SearchViewModel(
                 searchAnimeUseCase = searchUseCase,
                 loadMoreSearchResultsUseCase = loadMoreUseCase,
                 aiSearchAnimeUseCase = aiSearchUseCase,
-                aiPreferences = fakeAiPreferences,
+                hasConfiguredAiApiKeyUseCase = hasConfiguredAiApiKeyUseCase,
             )
     }
 
@@ -283,7 +280,7 @@ class SearchViewModelTest {
     @Test
     fun toggleModeWithoutApiKeyShowsMissingKeyDialog() =
         runTest(testDispatcher) {
-            fakeAiPreferences.setApiKey(null)
+            fakeRepository.hasApiKey = false
 
             viewModel.onToggleMode()
             advanceUntilIdle()
@@ -295,7 +292,7 @@ class SearchViewModelTest {
     @Test
     fun `toggleMode without api key does not cancel in-flight standard search`() =
         runTest(testDispatcher) {
-            fakeAiPreferences.setApiKey(null)
+            fakeRepository.hasApiKey = false
             fakeRepository.searchLambda = {
                 delay(100.milliseconds)
                 Result.success(SearchResultPage(items = listOf(createTestItem(1L, "Titan"))))
@@ -316,7 +313,7 @@ class SearchViewModelTest {
     @Test
     fun toggleModeWithApiKeySwitchesMode() =
         runTest(testDispatcher) {
-            fakeAiPreferences.setApiKey("test_key")
+            fakeRepository.hasApiKey = true
 
             viewModel.onToggleMode()
             advanceUntilIdle()
@@ -328,7 +325,7 @@ class SearchViewModelTest {
     @Test
     fun onAiSearchWithValidPromptTransitionsToAiContent() =
         runTest(testDispatcher) {
-            fakeAiPreferences.setApiKey("valid_key")
+            fakeRepository.hasApiKey = true
             viewModel.onToggleMode()
             advanceUntilIdle()
 
@@ -356,7 +353,7 @@ class SearchViewModelTest {
     @Test
     fun onAiSearchWithMissingKeyFailureShowsMissingKeyDialog() =
         runTest(testDispatcher) {
-            fakeAiPreferences.setApiKey("key_exists")
+            fakeRepository.hasApiKey = true
             viewModel.onToggleMode()
             advanceUntilIdle()
 
@@ -369,9 +366,9 @@ class SearchViewModelTest {
         }
 
     @Test
-    fun onAiSearchWithInvalidKeyFailureTransitionsToAiError() =
+    fun onAiSearchWithInvalidKeyFailureTransitionsToAiErrorWithConfigureAction() =
         runTest(testDispatcher) {
-            fakeAiPreferences.setApiKey("invalid_key")
+            fakeRepository.hasApiKey = true
             viewModel.onToggleMode()
             advanceUntilIdle()
 
@@ -384,7 +381,29 @@ class SearchViewModelTest {
             val state = viewModel.uiState.value
             assertTrue(state is SearchUiState.AiError)
             val error = state as SearchUiState.AiError
-            assertEquals(R.string.ai_search_error_generic, error.messageRes)
+            assertEquals(R.string.ai_search_error_invalid_key, error.messageRes)
+            assertTrue(error.isMissingKey)
+            assertFalse(error.showMissingKeyDialog)
+            assertEquals(null, error.message)
+        }
+
+    @Test
+    fun onAiSearchWithQuotaFailureUsesLocalizedResourceWithoutRawExceptionMessage() =
+        runTest(testDispatcher) {
+            fakeRepository.hasApiKey = true
+            viewModel.onToggleMode()
+            advanceUntilIdle()
+
+            fakeRepository.aiSearchResult =
+                Result.failure(AiException.QuotaExceeded("HTTP 429 raw detail"))
+            viewModel.onAiPromptChange("action")
+            viewModel.onAiSearch()
+            advanceUntilIdle()
+
+            val error = viewModel.uiState.value as SearchUiState.AiError
+            assertEquals(R.string.ai_search_error_quota, error.messageRes)
+            assertFalse(error.isMissingKey)
+            assertEquals(null, error.message)
         }
 
     @Test
@@ -407,7 +426,7 @@ class SearchViewModelTest {
     @Test
     fun modeTogglingPreservesQueryAndPromptDualState() =
         runTest(testDispatcher) {
-            fakeAiPreferences.setApiKey("key")
+            fakeRepository.hasApiKey = true
             viewModel.onQueryChange("Gundam")
             assertEquals("Gundam", viewModel.uiState.value.query)
 
@@ -605,6 +624,7 @@ class SearchViewModelTest {
         var searchLambda: (suspend (String) -> Result<SearchResultPage>)? = null
         var loadMoreLambda: (suspend (String) -> Result<SearchResultPage>)? = null
         var searchCallCount = 0
+        var hasApiKey = true
 
         override suspend fun searchAnime(query: String): Result<SearchResultPage> {
             searchCallCount++
@@ -615,22 +635,7 @@ class SearchViewModelTest {
             loadMoreLambda?.invoke(nextUrl) ?: loadMoreResult
 
         override suspend fun aiSearchAnime(prompt: String): Result<AiSearchResult> = aiSearchResult
-    }
 
-    private class FakeAiPreferences : AiPreferences {
-        private val _geminiApiKey = MutableStateFlow<String?>("initial_key")
-        override val geminiApiKey: Flow<String?> = _geminiApiKey.asStateFlow()
-
-        fun setApiKey(key: String?) {
-            _geminiApiKey.value = key
-        }
-
-        override suspend fun setGeminiApiKey(key: String) {
-            _geminiApiKey.value = key
-        }
-
-        override suspend fun clearGeminiApiKey() {
-            _geminiApiKey.value = null
-        }
+        override suspend fun hasConfiguredAiApiKey(): Boolean = hasApiKey
     }
 }

@@ -75,6 +75,11 @@ class SearchRepositoryImpl
                 }
             }
 
+        override suspend fun hasConfiguredAiApiKey(): Boolean =
+            withContext(ioDispatcher) {
+                !aiPreferences.geminiApiKey.first().isNullOrBlank()
+            }
+
         override suspend fun aiSearchAnime(prompt: String): Result<AiSearchResult> =
             withContext(ioDispatcher) {
                 try {

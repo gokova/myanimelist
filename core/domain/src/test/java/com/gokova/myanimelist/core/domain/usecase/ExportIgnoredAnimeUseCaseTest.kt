@@ -3,6 +3,7 @@ package com.gokova.myanimelist.core.domain.usecase
 import com.gokova.myanimelist.core.domain.model.IgnoredAnime
 import com.gokova.myanimelist.core.domain.model.ImportIgnoredAnimeResult
 import com.gokova.myanimelist.core.domain.repository.IgnoredAnimeRepository
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
@@ -63,7 +64,20 @@ class ExportIgnoredAnimeUseCaseTest {
             assertEquals("anime_id,title,title_english,picture_url,created_at\r\n", csvContent)
         }
 
-    private class FakeRepository(
+    @Test(expected = CancellationException::class)
+    fun `export rethrows CancellationException instead of wrapping in Result failure`() {
+        runBlocking {
+            val cancellingRepo =
+                object : FakeRepository(emptyList()) {
+                    override suspend fun getAllIgnoredAnime(): List<IgnoredAnime> =
+                        throw CancellationException("cancelled")
+                }
+            val useCase = ExportIgnoredAnimeUseCase(cancellingRepo)
+            useCase(ByteArrayOutputStream())
+        }
+    }
+
+    private open class FakeRepository(
         private val list: List<IgnoredAnime>,
     ) : IgnoredAnimeRepository {
         override fun observeIgnoredAnimeIds(): Flow<List<Long>> =

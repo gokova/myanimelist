@@ -449,8 +449,8 @@ class FetchNewSeasonsWorkerTest {
     @Test
     fun `doWork chunks user anime into successful continuations`() =
         runTest {
-            fakeUserAnimeListDao.userAnimeList = (1L..15L).map { createUserItem(it) }
-            for (id in 1L..15L) {
+            fakeUserAnimeListDao.userAnimeList = (1L..30L).map { createUserItem(it) }
+            for (id in 1L..30L) {
                 val edge =
                     RelatedAnimeEdgeDto(
                         node = AnimeNodeDto(id = id + 1000L, title = "Sequel for $id"),
@@ -463,25 +463,25 @@ class FetchNewSeasonsWorkerTest {
                     AnimeDetailsDto(id = id + 1000L, title = "Sequel for $id")
             }
 
-            // Run 1: attempt 0 processes first batch of 10 (ids 1..10)
+            // Run 1: attempt 0 processes first batch of 25 (ids 1..25)
             val workerRun1 = createWorker(runAttemptCount = 0)
             val result1 = workerRun1.doWork()
 
             assertEquals(Result.success(), result1)
             assertEquals(1, fakeScheduler.continuationCount)
-            assertEquals(10L, fakeSyncTracker.lastProcessedId)
-            assertEquals(10, fakeNewSeasonDao.savedNewSeasons.size)
-            for (id in 11L..15L) {
+            assertEquals(25L, fakeSyncTracker.lastProcessedId)
+            assertEquals(25, fakeNewSeasonDao.savedNewSeasons.size)
+            for (id in 26L..30L) {
                 assertFalse(fakeMalApiService.requestedAnimeIds.contains(id))
             }
 
-            // Run 2: attempt 1 resumes from id 11 to 15
+            // Run 2: attempt 1 resumes from id 26 to 30
             val workerRun2 = createWorker(runAttemptCount = 1)
             val result2 = workerRun2.doWork()
 
             assertEquals(Result.success(), result2)
             assertEquals(-1L, fakeSyncTracker.lastProcessedId)
-            assertEquals(15, fakeNewSeasonDao.savedNewSeasons.size)
+            assertEquals(30, fakeNewSeasonDao.savedNewSeasons.size)
         }
 
     @Test
@@ -599,12 +599,12 @@ class FetchNewSeasonsWorkerTest {
     @Test
     fun `doWork scopes tracker state between manual and periodic runs`() =
         runTest {
-            fakeUserAnimeListDao.userAnimeList = (1L..15L).map { createUserItem(it) }
+            fakeUserAnimeListDao.userAnimeList = (1L..30L).map { createUserItem(it) }
             val manualWorker = createWorker(isManual = true)
             manualWorker.doWork()
 
             assertEquals(
-                10L,
+                25L,
                 fakeSyncTracker.getLastProcessedUserAnimeId(NewSeasonSyncTracker.SCOPE_MANUAL),
             )
             assertEquals(

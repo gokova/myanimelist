@@ -59,5 +59,7 @@ class LoadMoreSearchResultsUseCaseTest {
 
         override suspend fun aiSearchAnime(prompt: String): Result<AiSearchResult> =
             Result.failure(UnsupportedOperationException())
+
+        override suspend fun hasConfiguredAiApiKey(): Boolean = true
     }
 }

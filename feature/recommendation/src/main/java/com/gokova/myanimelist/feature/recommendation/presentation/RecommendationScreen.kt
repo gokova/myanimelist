@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -292,6 +293,7 @@ private fun RecommendationStateContent(
             is RecommendationUiState.Calculating -> {
                 RecommendationCalculatingState(
                     selectedType = uiState.selectedType,
+                    onRestartClick = { onEvent(RecommendationUiEvent.Refresh) },
                 )
             }
             is RecommendationUiState.Error -> {
@@ -368,9 +370,22 @@ private fun RecommendationAllCaughtUpContent(
 @Composable
 private fun RecommendationCalculatingState(
     selectedType: RecommendationType,
+    onRestartClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val isNewSeasons = selectedType == RecommendationType.NEW_SEASONS
+    val titleRes =
+        if (isNewSeasons) {
+            R.string.new_seasons_calculating_title
+        } else {
+            R.string.recommendation_calculating_title
+        }
+    val subtitleRes =
+        if (isNewSeasons) {
+            R.string.new_seasons_calculating_subtitle
+        } else {
+            R.string.recommendation_calculating_subtitle
+        }
     Column(
         modifier =
             modifier
@@ -382,38 +397,24 @@ private fun RecommendationCalculatingState(
         CircularProgressIndicator(
             color = MaterialTheme.colorScheme.primary,
         )
-
         Spacer(modifier = Modifier.height(MaterialTheme.spacing.large))
-
         Text(
-            text =
-                stringResource(
-                    if (isNewSeasons) {
-                        R.string.new_seasons_calculating_title
-                    } else {
-                        R.string.recommendation_calculating_title
-                    },
-                ),
+            text = stringResource(titleRes),
             style = MaterialTheme.typography.titleLarge,
             color = MaterialTheme.colorScheme.onSurface,
             textAlign = TextAlign.Center,
         )
-
         Spacer(modifier = Modifier.height(MaterialTheme.spacing.small))
-
         Text(
-            text =
-                stringResource(
-                    if (isNewSeasons) {
-                        R.string.new_seasons_calculating_subtitle
-                    } else {
-                        R.string.recommendation_calculating_subtitle
-                    },
-                ),
+            text = stringResource(subtitleRes),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
         )
+        Spacer(modifier = Modifier.height(MaterialTheme.spacing.large))
+        OutlinedButton(onClick = onRestartClick) {
+            Text(text = stringResource(R.string.recommendation_btn_refresh))
+        }
     }
 }
 

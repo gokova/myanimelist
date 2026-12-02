@@ -5,6 +5,7 @@ import com.gokova.myanimelist.core.database.dao.RecommendationDao
 import com.gokova.myanimelist.core.database.dao.UserAnimeListDao
 import com.gokova.myanimelist.core.database.model.UserAnimeListItem
 import com.gokova.myanimelist.core.domain.taxonomy.TagType
+import com.gokova.myanimelist.core.network.di.DefaultDispatcher
 import com.gokova.myanimelist.feature.recommendation.data.mapper.RecommendationMapper
 import com.gokova.myanimelist.feature.recommendation.data.work.RecommendationScheduler
 import com.gokova.myanimelist.feature.recommendation.domain.algorithm.RecommendationScorer
@@ -15,10 +16,14 @@ import com.gokova.myanimelist.feature.recommendation.domain.model.Recommendation
 import com.gokova.myanimelist.feature.recommendation.domain.model.RecommendedAnime
 import com.gokova.myanimelist.feature.recommendation.domain.model.UserTasteProfileItem
 import com.gokova.myanimelist.feature.recommendation.domain.repository.RecommendationRepository
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.withContext
 import java.util.Locale
 import javax.inject.Inject
 
@@ -28,6 +33,7 @@ class RecommendationRepositoryImpl
         private val recommendationDao: RecommendationDao,
         private val userAnimeListDao: UserAnimeListDao,
         private val scheduler: RecommendationScheduler,
+        @DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher = Dispatchers.Default,
     ) : RecommendationRepository {
         private val scorer = RecommendationScorer()
 
@@ -81,7 +87,7 @@ class RecommendationRepositoryImpl
                 } else {
                     results
                 }
-            }
+            }.flowOn(defaultDispatcher)
         }
 
         override fun observeEngineState(): Flow<RecommendationEngineState> =
@@ -128,20 +134,30 @@ class RecommendationRepositoryImpl
             scheduler.schedulePeriodicWork()
             val currentRecCount = recommendationDao.getRecommendationCount()
             val userAnimeCount = userAnimeListDao.getAllUserAnime().size
+            if (currentRecCount > 0 || userAnimeCount < MIN_USER_LIST_THRESHOLD) return
+
             val activeOrFinished =
                 scheduler
                     .observeFetchWorkInfo()
                     .first()
                     .filter { it.state != WorkInfo.State.CANCELLED }
+            val hasRunningWork = activeOrFinished.any { it.state == WorkInfo.State.RUNNING }
             val hasCompletedWork =
                 activeOrFinished.isNotEmpty() &&
                     activeOrFinished.all { it.state == WorkInfo.State.SUCCEEDED }
-            val shouldScheduleInitial =
-                currentRecCount == 0 &&
-                    !hasCompletedWork &&
-                    userAnimeCount >= MIN_USER_LIST_THRESHOLD
-            if (shouldScheduleInitial) {
-                scheduler.scheduleInitialCalculation()
+            val hasStalledQueuedWork =
+                !hasRunningWork &&
+                    activeOrFinished.any { info ->
+                        val isWaiting =
+                            info.state == WorkInfo.State.ENQUEUED ||
+                                info.state == WorkInfo.State.BLOCKED
+                        isWaiting &&
+                            (info.constraints.requiresDeviceIdle() || info.runAttemptCount > 0)
+                    }
+
+            when {
+                hasStalledQueuedWork -> scheduler.triggerImmediateCalculation()
+                !hasCompletedWork -> scheduler.scheduleInitialCalculation()
             }
         }
 
@@ -152,33 +168,34 @@ class RecommendationRepositoryImpl
         override suspend fun calculateLabMatchCount(
             type: RecommendationType,
             config: RecommendationLabConfig,
-        ): Int {
-            if (type == RecommendationType.NEW_SEASONS) return 0
-            val userAnimeList = userAnimeListDao.getAllUserAnime()
-            val userList = userAnimeList.toUserTasteProfile()
-            val savedRecs =
-                if (type == RecommendationType.GENRE) {
-                    recommendationDao.observeRecommendationsByGenre().first()
-                } else {
-                    recommendationDao.observeRecommendationsByTheme().first()
-                }
-            val userAnimeIds = userAnimeList.map { it.anime.id }.toSet()
-            val pool =
-                (recommendationDao.getCandidateAnimes() + savedRecs.map { it.anime })
-                    .distinctBy { it.id }
-                    .filter { it.id !in userAnimeIds }
+        ): Int =
+            withContext(defaultDispatcher) {
+                if (type == RecommendationType.NEW_SEASONS) return@withContext 0
+                val userAnimeList = userAnimeListDao.getAllUserAnime()
+                val userList = userAnimeList.toUserTasteProfile()
+                val savedRecs =
+                    if (type == RecommendationType.GENRE) {
+                        recommendationDao.observeRecommendationsByGenre().first()
+                    } else {
+                        recommendationDao.observeRecommendationsByTheme().first()
+                    }
+                val userAnimeIds = userAnimeList.map { it.anime.id }.toSet()
+                val pool =
+                    (recommendationDao.getCandidateAnimes() + savedRecs.map { it.anime })
+                        .distinctBy { it.id }
+                        .filter { it.id !in userAnimeIds }
 
-            return when {
-                userList.isEmpty() || pool.isEmpty() -> 0
-                else -> {
-                    val targetType =
-                        if (type == RecommendationType.GENRE) TagType.GENRE else TagType.THEME
-                    val candidates = pool.map { RecommendationMapper.toCandidateAnimeItem(it) }
-                    val results = scorer.evaluateLab(userList, candidates, config, targetType)
-                    if (results.isEmpty() && config.isDefault) savedRecs.size else results.size
+                when {
+                    userList.isEmpty() || pool.isEmpty() -> 0
+                    else -> {
+                        val targetType =
+                            if (type == RecommendationType.GENRE) TagType.GENRE else TagType.THEME
+                        val candidates = pool.map { RecommendationMapper.toCandidateAnimeItem(it) }
+                        val results = scorer.evaluateLab(userList, candidates, config, targetType)
+                        if (results.isEmpty() && config.isDefault) savedRecs.size else results.size
+                    }
                 }
             }
-        }
 
         private fun List<UserAnimeListItem>.toUserTasteProfile(): List<UserTasteProfileItem> =
             filter { item ->

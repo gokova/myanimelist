@@ -3,10 +3,10 @@ package com.gokova.myanimelist.feature.search.presentation
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.gokova.myanimelist.core.ai.model.AiException
-import com.gokova.myanimelist.core.datastore.AiPreferences
 import com.gokova.myanimelist.feature.search.R
 import com.gokova.myanimelist.feature.search.domain.model.SearchResultPage
 import com.gokova.myanimelist.feature.search.domain.usecase.AiSearchAnimeUseCase
+import com.gokova.myanimelist.feature.search.domain.usecase.HasConfiguredAiApiKeyUseCase
 import com.gokova.myanimelist.feature.search.domain.usecase.LoadMoreSearchResultsUseCase
 import com.gokova.myanimelist.feature.search.domain.usecase.SearchAnimeUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -15,7 +15,6 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -28,7 +27,7 @@ class SearchViewModel
         private val searchAnimeUseCase: SearchAnimeUseCase,
         private val loadMoreSearchResultsUseCase: LoadMoreSearchResultsUseCase,
         private val aiSearchAnimeUseCase: AiSearchAnimeUseCase,
-        private val aiPreferences: AiPreferences,
+        private val hasConfiguredAiApiKeyUseCase: HasConfiguredAiApiKeyUseCase,
     ) : ViewModel() {
         private val _uiState = MutableStateFlow<SearchUiState>(SearchUiState.Initial())
         val uiState: StateFlow<SearchUiState> = _uiState.asStateFlow()
@@ -281,8 +280,7 @@ class SearchViewModel
             viewModelScope.launch {
                 val current = _uiState.value
                 if (current.mode == SearchMode.STANDARD) {
-                    val key = aiPreferences.geminiApiKey.first()
-                    if (key.isNullOrBlank()) {
+                    if (!hasConfiguredAiApiKeyUseCase()) {
                         setMissingKeyDialogVisible(true)
                         return@launch
                     }
@@ -456,9 +454,10 @@ private fun mapAiError(
     query: String,
     prompt: String,
 ): SearchUiState.AiError {
-    val (errorRes, isMissing) =
+    val (errorRes, isKeyConfigRequired) =
         when (throwable) {
-            is AiException.MissingApiKey -> R.string.search_error_message to true
+            is AiException.MissingApiKey -> R.string.ai_search_error_missing_key to true
+            is AiException.InvalidApiKey -> R.string.ai_search_error_invalid_key to true
             is AiException.QuotaExceeded -> R.string.ai_search_error_quota to false
             is AiException.SafetyBlocked -> R.string.ai_search_error_safety to false
             else -> R.string.ai_search_error_generic to false
@@ -467,9 +466,9 @@ private fun mapAiError(
     return SearchUiState.AiError(
         query = query,
         aiPrompt = prompt,
-        message = throwable.localizedMessage,
+        message = null,
         messageRes = errorRes,
-        isMissingKey = isMissing,
-        showMissingKeyDialog = isMissing,
+        isMissingKey = isKeyConfigRequired,
+        showMissingKeyDialog = throwable is AiException.MissingApiKey,
     )
 }

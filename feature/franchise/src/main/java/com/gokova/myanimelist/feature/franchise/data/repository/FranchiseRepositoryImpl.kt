@@ -8,9 +8,10 @@ import com.gokova.myanimelist.core.domain.logging.AppLog
 import com.gokova.myanimelist.core.domain.model.UpdateUserAnimeStatusParams
 import com.gokova.myanimelist.core.domain.repository.UserAnimeListStatusRepository
 import com.gokova.myanimelist.core.network.di.IoDispatcher
+import com.gokova.myanimelist.feature.franchise.data.mapper.FranchiseEntityMapper
+import com.gokova.myanimelist.feature.franchise.domain.algorithm.FranchiseGraphBuilder
 import com.gokova.myanimelist.feature.franchise.domain.model.FranchiseGraph
 import com.gokova.myanimelist.feature.franchise.domain.repository.FranchiseRepository
-import com.gokova.myanimelist.feature.franchise.domain.usecase.GetFranchiseGraphUseCase
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.Flow
@@ -45,14 +46,16 @@ class FranchiseRepositoryImpl
         private val userAnimeListDao: UserAnimeListDao,
         private val ignoredAnimeDao: IgnoredAnimeDao,
         private val userAnimeListStatusRepository: UserAnimeListStatusRepository,
-        private val getFranchiseGraphUseCase: GetFranchiseGraphUseCase,
+        private val franchiseGraphBuilder: FranchiseGraphBuilder,
         @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
     ) : FranchiseRepository {
         override fun observeFranchiseGraph(rootAnimeId: Long): Flow<FranchiseGraph> =
             flow {
                 val connectedIds = resolveConnectedComponentIds(rootAnimeId)
                 val allRelationships =
-                    animeRelationshipDao.getRelationshipsForAnimeIds(connectedIds)
+                    animeRelationshipDao
+                        .getRelationshipsForAnimeIds(connectedIds)
+                        .map { FranchiseEntityMapper.toDomain(it) }
 
                 val graphFlow =
                     combine(
@@ -60,11 +63,11 @@ class FranchiseRepositoryImpl
                         animeRelationshipDao.observeUserAnimeByIds(connectedIds),
                         ignoredAnimeDao.observeIgnoredAnimeIds(),
                     ) { animes, userAnimes, ignoredIds ->
-                        getFranchiseGraphUseCase.buildGraph(
+                        franchiseGraphBuilder.buildGraph(
                             rootAnimeId = rootAnimeId,
                             relationships = allRelationships,
-                            animeEntities = animes,
-                            userAnimeItems = userAnimes,
+                            animeInfos = animes.map { FranchiseEntityMapper.toDomain(it) },
+                            userEntries = userAnimes.map { FranchiseEntityMapper.toDomain(it) },
                             ignoredAnimeIds = ignoredIds.toSet(),
                         )
                     }
@@ -114,7 +117,16 @@ class FranchiseRepositoryImpl
                 try {
                     val userAnimeItem = userAnimeListDao.getUserAnimeById(animeId)
                     val currentEpisodes = userAnimeItem?.userAnime?.numEpisodesWatched ?: 0
-                    val nextEpisodes = currentEpisodes + 1
+                    val totalEpisodes = userAnimeItem?.anime?.numEpisodes?.takeIf { it > 0 }
+                    if (totalEpisodes != null && currentEpisodes >= totalEpisodes) {
+                        return@withContext Result.success(Unit)
+                    }
+                    val nextEpisodes =
+                        if (totalEpisodes != null) {
+                            (currentEpisodes + 1).coerceAtMost(totalEpisodes)
+                        } else {
+                            currentEpisodes + 1
+                        }
 
                     userAnimeListStatusRepository
                         .updateAnimeStatus(

@@ -6,6 +6,7 @@ import androidx.work.WorkRequest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Test
+import java.util.concurrent.TimeUnit
 
 class RecommendationSchedulerWorkRequestTest {
     @Test
@@ -25,7 +26,7 @@ class RecommendationSchedulerWorkRequestTest {
     }
 
     @Test
-    fun `periodic trigger is network constrained but not idle constrained`() {
+    fun `periodic trigger is delayed by interval and not idle constrained`() {
         val periodicRequest = buildRecommendationPeriodicRequest()
 
         assertEquals(
@@ -33,5 +34,22 @@ class RecommendationSchedulerWorkRequestTest {
             periodicRequest.workSpec.constraints.requiredNetworkType,
         )
         assertFalse(periodicRequest.workSpec.constraints.requiresDeviceIdle())
+        assertEquals(
+            TimeUnit.DAYS.toMillis(RecommendationScheduler.PERIODIC_INTERVAL_DAYS),
+            periodicRequest.workSpec.initialDelay,
+        )
+    }
+
+    @Test
+    fun `background evaluation request does not require device idle`() {
+        val evalRequest = buildRecommendationEvaluationRequest(isManual = false)
+        val isManual =
+            evalRequest.workSpec.input.getBoolean(
+                RecommendationScheduler.KEY_IS_MANUAL,
+                true,
+            )
+
+        assertFalse(evalRequest.workSpec.constraints.requiresDeviceIdle())
+        assertFalse(isManual)
     }
 }

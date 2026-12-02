@@ -16,6 +16,7 @@ class FakePendingMutationRepository : PendingMutationRepository {
     var lastDiscardedAnimeId: Long? = null
     var syncAllCalled = false
     var syncMutationId: Long? = null
+    var lastSavedParams: UpdateUserAnimeStatusParams? = null
     var shouldFailSync = false
     var syncAllResult: Result<Unit> = Result.success(Unit)
 
@@ -36,7 +37,10 @@ class FakePendingMutationRepository : PendingMutationRepository {
     override suspend fun saveMutationLocally(
         animeId: Long,
         params: UpdateUserAnimeStatusParams,
-    ): Result<Unit> = Result.success(Unit)
+    ): Result<Unit> {
+        lastSavedParams = params
+        return Result.success(Unit)
+    }
 
     override suspend fun resolveConflict(
         animeId: Long,
