@@ -139,7 +139,9 @@ private fun FranchiseBottomSheetHeader(
             }
 
             if (node.isInUserList && node.userStatus != null) {
-                val episodesTotal = node.numEpisodes?.toString() ?: "?"
+                val episodesTotal =
+                    node.numEpisodes?.takeIf { it > 0 }?.toString()
+                        ?: stringResource(R.string.franchise_node_episodes_unknown)
                 Text(
                     text =
                         stringResource(
@@ -170,9 +172,11 @@ private fun FranchiseBottomSheetQuickActions(
         horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.small),
     ) {
         if (node.userStatus == "watching") {
+            val totalEpisodes = node.numEpisodes?.takeIf { it > 0 }
+            val hasReachedTotal = totalEpisodes != null && node.episodesWatched >= totalEpisodes
             OutlinedButton(
                 onClick = { onIncrementEpisode(node.animeId) },
-                enabled = !isUpdatingEpisode,
+                enabled = !isUpdatingEpisode && !hasReachedTotal,
                 modifier = Modifier.weight(1f),
             ) {
                 if (isUpdatingEpisode) {

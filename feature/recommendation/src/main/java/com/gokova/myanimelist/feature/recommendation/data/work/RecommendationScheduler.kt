@@ -74,9 +74,21 @@ internal fun buildRecommendationPeriodicRequest(): PeriodicWorkRequest {
     return PeriodicWorkRequestBuilder<PeriodicRecommendationTriggerWorker>(
         RecommendationScheduler.PERIODIC_INTERVAL_DAYS,
         TimeUnit.DAYS,
+    ).setInitialDelay(
+        RecommendationScheduler.PERIODIC_INTERVAL_DAYS,
+        TimeUnit.DAYS,
     ).setConstraints(constraints)
         .build()
 }
+
+internal fun buildRecommendationEvaluationRequest(isManual: Boolean): OneTimeWorkRequest =
+    OneTimeWorkRequestBuilder<EvaluateRecommendationsWorker>()
+        .setInputData(
+            Data
+                .Builder()
+                .putBoolean(RecommendationScheduler.KEY_IS_MANUAL, isManual)
+                .build(),
+        ).build()
 
 @Singleton
 class RecommendationSchedulerImpl
@@ -120,23 +132,7 @@ class RecommendationSchedulerImpl
                     RecommendationScheduler.FETCH_WORK_NAME,
                     policy,
                     buildRecommendationFetchRequest(isManual),
-                ).then(buildEvaluationRequest(isManual))
+                ).then(buildRecommendationEvaluationRequest(isManual))
                 .enqueue()
-        }
-
-        private fun buildEvaluationRequest(isManual: Boolean): OneTimeWorkRequest {
-            val constraintsBuilder = Constraints.Builder()
-            if (!isManual) {
-                constraintsBuilder.setRequiresDeviceIdle(true)
-            }
-
-            return OneTimeWorkRequestBuilder<EvaluateRecommendationsWorker>()
-                .setConstraints(constraintsBuilder.build())
-                .setInputData(
-                    Data
-                        .Builder()
-                        .putBoolean(RecommendationScheduler.KEY_IS_MANUAL, isManual)
-                        .build(),
-                ).build()
         }
     }

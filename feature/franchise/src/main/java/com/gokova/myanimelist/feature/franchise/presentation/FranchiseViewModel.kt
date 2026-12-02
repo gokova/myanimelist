@@ -6,8 +6,10 @@ import androidx.lifecycle.viewModelScope
 import androidx.navigation.toRoute
 import com.gokova.myanimelist.feature.franchise.R
 import com.gokova.myanimelist.feature.franchise.domain.model.FranchiseNode
-import com.gokova.myanimelist.feature.franchise.domain.repository.FranchiseRepository
 import com.gokova.myanimelist.feature.franchise.domain.usecase.FranchiseLayoutCalculator
+import com.gokova.myanimelist.feature.franchise.domain.usecase.GetFranchiseGraphUseCase
+import com.gokova.myanimelist.feature.franchise.domain.usecase.IncrementWatchedEpisodeUseCase
+import com.gokova.myanimelist.feature.franchise.domain.usecase.UnmarkNotInterestedUseCase
 import com.gokova.myanimelist.feature.franchise.navigation.FranchiseRoute
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.channels.Channel
@@ -25,7 +27,9 @@ class FranchiseViewModel
     @Inject
     constructor(
         savedStateHandle: SavedStateHandle,
-        private val repository: FranchiseRepository,
+        private val getFranchiseGraphUseCase: GetFranchiseGraphUseCase,
+        private val incrementWatchedEpisodeUseCase: IncrementWatchedEpisodeUseCase,
+        private val unmarkNotInterestedUseCase: UnmarkNotInterestedUseCase,
         private val layoutCalculator: FranchiseLayoutCalculator,
     ) : ViewModel() {
         val rootAnimeId: Long =
@@ -44,7 +48,7 @@ class FranchiseViewModel
 
         private fun observeGraph() {
             viewModelScope.launch {
-                repository.observeFranchiseGraph(rootAnimeId).collect { graph ->
+                getFranchiseGraphUseCase(rootAnimeId).collect { graph ->
                     val layout = layoutCalculator.calculateLayout(graph)
                     _uiState.update { current ->
                         val updatedSelected =
@@ -113,7 +117,7 @@ class FranchiseViewModel
         fun onIncrementEpisode(animeId: Long) {
             viewModelScope.launch {
                 _uiState.update { it.copy(isUpdatingEpisode = true) }
-                val result = repository.incrementWatchedEpisode(animeId)
+                val result = incrementWatchedEpisodeUseCase(animeId)
                 _uiState.update { it.copy(isUpdatingEpisode = false) }
                 if (result.isFailure) {
                     eventChannel.send(
@@ -128,7 +132,7 @@ class FranchiseViewModel
 
         fun onUnignoreAnime(animeId: Long) {
             viewModelScope.launch {
-                repository.unmarkNotInterested(animeId)
+                unmarkNotInterestedUseCase(animeId)
             }
         }
     }

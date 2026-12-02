@@ -29,7 +29,6 @@ class FetchCandidatesWorker
         private val remoteDataSource: RecommendationRemoteDataSource,
         private val recommendationDao: RecommendationDao,
         private val seasonalCalculator: SeasonalPeriodCalculator,
-        private val newSeasonScheduler: NewSeasonScheduler,
     ) : CoroutineWorker(context, params) {
         private val isManual: Boolean
             get() = inputData.getBoolean(RecommendationScheduler.KEY_IS_MANUAL, false)
@@ -48,13 +47,6 @@ class FetchCandidatesWorker
                                 "$MIN_USER_LIST_THRESHOLD, skipping"
                         }
                     } else {
-                        if (newSeasonScheduler.hasActiveOneTimeWork()) {
-                            AppLog.domain.i {
-                                "FetchCandidatesWorker waiting for New Seasons work " +
-                                    "(workId=$id)"
-                            }
-                            return@withLock Result.retry()
-                        }
                         val excludedAnimeIds =
                             recommendationDao
                                 .getExcludedCandidateAnimeIds()

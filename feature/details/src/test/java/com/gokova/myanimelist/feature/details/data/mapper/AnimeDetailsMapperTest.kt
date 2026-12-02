@@ -174,4 +174,37 @@ class AnimeDetailsMapperTest {
         assertEquals("デジモンテイマーズ", domain.originalTitle)
         assertEquals(131462, domain.numScoringUsers)
     }
+
+    @Test
+    fun `toDomain preserves distinct relation types to same target and drops exact duplicates`() {
+        val dto =
+            AnimeDetailsDto(
+                id = 100L,
+                title = "Main Anime",
+                relatedAnime =
+                    listOf(
+                        RelatedAnimeEdgeDto(
+                            node = AnimeNodeDto(id = 99L, title = "Target Anime"),
+                            relationType = "sequel",
+                            relationTypeFormatted = "Sequel",
+                        ),
+                        RelatedAnimeEdgeDto(
+                            node = AnimeNodeDto(id = 99L, title = "Target Anime"),
+                            relationType = "side_story",
+                            relationTypeFormatted = "Side Story",
+                        ),
+                        RelatedAnimeEdgeDto(
+                            node = AnimeNodeDto(id = 99L, title = "Target Anime"),
+                            relationType = "sequel",
+                            relationTypeFormatted = "Sequel",
+                        ),
+                    ),
+            )
+
+        val domain = AnimeDetailsMapper.toDomain(dto, null)
+
+        assertEquals(2, domain.relatedAnime.size)
+        assertEquals("sequel", domain.relatedAnime[0].relationType)
+        assertEquals("side_story", domain.relatedAnime[1].relationType)
+    }
 }

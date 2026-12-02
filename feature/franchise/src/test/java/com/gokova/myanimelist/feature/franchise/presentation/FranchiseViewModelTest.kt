@@ -5,6 +5,9 @@ import com.gokova.myanimelist.feature.franchise.domain.model.FranchiseGraph
 import com.gokova.myanimelist.feature.franchise.domain.model.FranchiseNode
 import com.gokova.myanimelist.feature.franchise.domain.repository.FranchiseRepository
 import com.gokova.myanimelist.feature.franchise.domain.usecase.FranchiseLayoutCalculator
+import com.gokova.myanimelist.feature.franchise.domain.usecase.GetFranchiseGraphUseCase
+import com.gokova.myanimelist.feature.franchise.domain.usecase.IncrementWatchedEpisodeUseCase
+import com.gokova.myanimelist.feature.franchise.domain.usecase.UnmarkNotInterestedUseCase
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -72,7 +75,9 @@ class FranchiseViewModelTest {
         val savedStateHandle = SavedStateHandle(mapOf("animeId" to animeId))
         return FranchiseViewModel(
             savedStateHandle = savedStateHandle,
-            repository = fakeRepository,
+            getFranchiseGraphUseCase = GetFranchiseGraphUseCase(fakeRepository),
+            incrementWatchedEpisodeUseCase = IncrementWatchedEpisodeUseCase(fakeRepository),
+            unmarkNotInterestedUseCase = UnmarkNotInterestedUseCase(fakeRepository),
             layoutCalculator = layoutCalculator,
         )
     }

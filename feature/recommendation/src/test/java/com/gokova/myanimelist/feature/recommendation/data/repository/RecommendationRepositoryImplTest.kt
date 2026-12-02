@@ -480,4 +480,62 @@ class RecommendationRepositoryImplTest {
             assertTrue(fakeScheduler.periodicScheduled)
             assertFalse(fakeScheduler.initialScheduled)
         }
+
+    @Test
+    fun `scheduleInitialOrPeriodicWork replaces stalled retrying chain when 0 recs exist`() =
+        runTest {
+            fakeUserAnimeListDao.userAnimeFlow.value = (1L..5L).map { createUserItem(it) }
+            fakeRecommendationDao.countFlow.value = 0
+            fakeScheduler.workInfosFlow.value =
+                listOf(
+                    WorkInfo(
+                        id = UUID.randomUUID(),
+                        state = WorkInfo.State.ENQUEUED,
+                        tags = emptySet(),
+                        outputData = Data.EMPTY,
+                        progress = Data.EMPTY,
+                        runAttemptCount = 3,
+                        generation = 0,
+                        constraints = Constraints.NONE,
+                        initialDelayMillis = 0L,
+                        periodicityInfo = null,
+                        nextScheduleTimeMillis = 0L,
+                        stopReason = WorkInfo.STOP_REASON_NOT_STOPPED,
+                    ),
+                )
+
+            repository.scheduleInitialOrPeriodicWork()
+
+            assertTrue(fakeScheduler.immediateTriggered)
+            assertFalse(fakeScheduler.initialScheduled)
+        }
+
+    @Test
+    fun `scheduleInitialOrPeriodicWork replaces idle-blocked waiting chain when 0 recs exist`() =
+        runTest {
+            fakeUserAnimeListDao.userAnimeFlow.value = (1L..5L).map { createUserItem(it) }
+            fakeRecommendationDao.countFlow.value = 0
+            fakeScheduler.workInfosFlow.value =
+                listOf(
+                    WorkInfo(
+                        id = UUID.randomUUID(),
+                        state = WorkInfo.State.BLOCKED,
+                        tags = emptySet(),
+                        outputData = Data.EMPTY,
+                        progress = Data.EMPTY,
+                        runAttemptCount = 0,
+                        generation = 0,
+                        constraints = Constraints.Builder().setRequiresDeviceIdle(true).build(),
+                        initialDelayMillis = 0L,
+                        periodicityInfo = null,
+                        nextScheduleTimeMillis = 0L,
+                        stopReason = WorkInfo.STOP_REASON_NOT_STOPPED,
+                    ),
+                )
+
+            repository.scheduleInitialOrPeriodicWork()
+
+            assertTrue(fakeScheduler.immediateTriggered)
+            assertFalse(fakeScheduler.initialScheduled)
+        }
 }

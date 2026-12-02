@@ -27,19 +27,22 @@ import retrofit2.Response
 
 class FetchCandidatesWorkerTest {
     @Test
-    fun `doWork waits while New Seasons one-time work is active`() =
+    fun `doWork fetches and stores candidates without waiting on New Seasons`() =
         runTest {
-            val remoteDataSource = FakeRemoteDataSource(createHttpException(429))
+            val rankingNodes = listOf(AnimeNodeDto(id = 101L, title = "Candidate 101"))
+            val remoteDataSource = FakeRemoteDataSource(rankingNodes = rankingNodes)
+            val recommendationDao = FakeRecommendationDao()
 
-            val result = createWorker(remoteDataSource, newSeasonWorkActive = true).doWork()
+            val result = createWorker(remoteDataSource, recommendationDao).doWork()
 
-            assertEquals(ListenableWorker.Result.retry(), result)
+            assertEquals(ListenableWorker.Result.success(), result)
+            assertEquals(listOf(101L), recommendationDao.upsertedCandidates.map { it.animeId })
         }
 
     @Test
     fun `doWork retries after transient HTTP failure exhausts remote retry budget`() =
         runTest {
-            val remoteDataSource = FakeRemoteDataSource(createHttpException(429))
+            val remoteDataSource = FakeRemoteDataSource(failure = createHttpException(429))
 
             val result = createWorker(remoteDataSource).doWork()
 
@@ -49,7 +52,7 @@ class FetchCandidatesWorkerTest {
     @Test
     fun `doWork fails for non-retryable HTTP failure`() =
         runTest {
-            val remoteDataSource = FakeRemoteDataSource(createHttpException(404))
+            val remoteDataSource = FakeRemoteDataSource(failure = createHttpException(404))
 
             val result = createWorker(remoteDataSource).doWork()
 
@@ -58,7 +61,7 @@ class FetchCandidatesWorkerTest {
 
     private fun createWorker(
         remoteDataSource: RecommendationRemoteDataSource,
-        newSeasonWorkActive: Boolean = false,
+        recommendationDao: FakeRecommendationDao = FakeRecommendationDao(),
     ): FetchCandidatesWorker {
         val context =
             object : ContextWrapper(null) {
@@ -69,7 +72,6 @@ class FetchCandidatesWorkerTest {
                 .Builder()
                 .putBoolean(RecommendationScheduler.KEY_IS_MANUAL, true)
                 .build()
-        val recommendationDao = FakeRecommendationDao()
         return TestListenableWorkerBuilder<FetchCandidatesWorker>(context)
             .setInputData(inputData)
             .setWorkerFactory(
@@ -85,19 +87,19 @@ class FetchCandidatesWorkerTest {
                             remoteDataSource,
                             recommendationDao,
                             SeasonalPeriodCalculator(),
-                            FakeNewSeasonScheduler(newSeasonWorkActive),
                         )
                 },
             ).build()
     }
 
     private class FakeRemoteDataSource(
-        private val failure: HttpException,
+        private val failure: HttpException? = null,
+        private val rankingNodes: List<AnimeNodeDto> = emptyList(),
     ) : RecommendationRemoteDataSource {
         override suspend fun fetchTopRankingAnime(
             rankingType: String,
             limit: Int,
-        ): List<AnimeNodeDto> = throw failure
+        ): List<AnimeNodeDto> = failure?.let { throw it } ?: rankingNodes
 
         override suspend fun fetchSeasonalAnime(
             year: Int,
@@ -106,26 +108,9 @@ class FetchCandidatesWorkerTest {
         ): List<AnimeNodeDto> = emptyList()
     }
 
-    private class FakeNewSeasonScheduler(
-        private val workActive: Boolean = false,
-    ) : NewSeasonScheduler {
-        override fun schedulePeriodicWork() = Unit
-
-        override fun triggerImmediateCalculation() = Unit
-
-        override fun scheduleInitialCalculation() = Unit
-
-        override fun observeFetchWorkInfo(): Flow<List<androidx.work.WorkInfo>> = emptyFlow()
-
-        override suspend fun hasActiveOneTimeWork(): Boolean = workActive
-
-        override fun scheduleContinuation(
-            isManual: Boolean,
-            sessionId: String,
-        ) = Unit
-    }
-
     private class FakeRecommendationDao : RecommendationDao {
+        val upsertedCandidates = mutableListOf<RecommendationCandidateEntity>()
+
         override fun observeRecommendationsByGenre(limit: Int): Flow<List<RecommendationItem>> =
             emptyFlow()
 
@@ -139,7 +124,7 @@ class FetchCandidatesWorkerTest {
         override suspend fun upsertAnimes(animes: List<AnimeEntity>) = Unit
 
         override suspend fun upsertCandidates(candidates: List<RecommendationCandidateEntity>) {
-            // no-op
+            upsertedCandidates.addAll(candidates)
         }
 
         override suspend fun getUserAnimeIds(): List<Long> = (1L..5L).toList()

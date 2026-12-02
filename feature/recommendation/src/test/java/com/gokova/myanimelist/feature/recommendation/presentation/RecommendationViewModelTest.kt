@@ -44,6 +44,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
+@Suppress("LargeClass")
 @OptIn(ExperimentalCoroutinesApi::class)
 class RecommendationViewModelTest {
     private val testDispatcher = StandardTestDispatcher()
@@ -58,6 +59,9 @@ class RecommendationViewModelTest {
         val themeFlow = MutableStateFlow<List<RecommendedAnime>>(emptyList())
         var triggerCount = 0
         var scheduleCount = 0
+        var calculateLabMatchCountHandler:
+            (suspend (RecommendationType, RecommendationLabConfig) -> Int)? =
+            null
 
         override fun observeRecommendations(
             type: RecommendationType,
@@ -82,7 +86,7 @@ class RecommendationViewModelTest {
         override suspend fun calculateLabMatchCount(
             type: RecommendationType,
             config: RecommendationLabConfig,
-        ): Int = 42
+        ): Int = calculateLabMatchCountHandler?.invoke(type, config) ?: 42
     }
 
     private class FakeIgnoredAnimeRepository : IgnoredAnimeRepository {
@@ -855,6 +859,98 @@ class RecommendationViewModelTest {
             val resetConfig = viewModel.uiState.value.labConfig
             assertTrue(resetConfig.excludedTags.isEmpty())
 
+            collectJob.cancel()
+        }
+
+    @Test
+    fun `refresh event triggers recalculation when state is Calculating`() =
+        runTest {
+            fakeRepository.stateFlow.value = RecommendationEngineState.Calculating
+
+            val viewModel = createViewModel()
+            val collectJob =
+                launch(UnconfinedTestDispatcher(testScheduler)) {
+                    viewModel.uiState.collect()
+                }
+            testScheduler.advanceUntilIdle()
+
+            val initialTriggerCount = fakeRepository.triggerCount
+            viewModel.onEvent(RecommendationUiEvent.Refresh)
+            testScheduler.advanceUntilIdle()
+
+            assertEquals(initialTriggerCount + 1, fakeRepository.triggerCount)
+
+            collectJob.cancel()
+        }
+
+    @Test
+    fun `refresh event triggers recalculation when state is Queued and not refreshing`() =
+        runTest {
+            fakeRepository.genreFlow.value = listOf(sampleAnime(1L, "Genre 1"))
+            fakeRepository.stateFlow.value =
+                RecommendationEngineState.Ready(
+                    totalCount = 1,
+                    isRefreshing = false,
+                    isQueued = true,
+                )
+
+            val viewModel = createViewModel()
+            val collectJob =
+                launch(UnconfinedTestDispatcher(testScheduler)) {
+                    viewModel.uiState.collect()
+                }
+            testScheduler.advanceUntilIdle()
+
+            val initialTriggerCount = fakeRepository.triggerCount
+            viewModel.onEvent(RecommendationUiEvent.Refresh)
+            testScheduler.advanceUntilIdle()
+
+            assertEquals(initialTriggerCount + 1, fakeRepository.triggerCount)
+
+            collectJob.cancel()
+        }
+
+    @Test
+    fun `rapid UpdateLabDraft events cancel prior preview calculation and keep latest count`() =
+        runTest {
+            val firstGate = kotlinx.coroutines.CompletableDeferred<Int>()
+            val secondGate = kotlinx.coroutines.CompletableDeferred<Int>()
+            var firstCancelled = false
+            fakeRepository.calculateLabMatchCountHandler = { _, config ->
+                if (config.familiarity < 0.5f) {
+                    try {
+                        firstGate.await()
+                    } catch (ce: kotlinx.coroutines.CancellationException) {
+                        firstCancelled = true
+                        throw ce
+                    }
+                } else {
+                    secondGate.await()
+                }
+            }
+
+            val viewModel = createViewModel()
+            val collectJob =
+                launch(UnconfinedTestDispatcher(testScheduler)) {
+                    viewModel.uiState.collect()
+                }
+            testScheduler.advanceUntilIdle()
+
+            viewModel.onEvent(
+                RecommendationUiEvent.UpdateLabDraft(RecommendationLabConfig(familiarity = 0.2f)),
+            )
+            testScheduler.runCurrent()
+
+            viewModel.onEvent(
+                RecommendationUiEvent.UpdateLabDraft(RecommendationLabConfig(familiarity = 0.8f)),
+            )
+            testScheduler.runCurrent()
+
+            assertTrue(firstCancelled)
+            secondGate.complete(77)
+            testScheduler.advanceUntilIdle()
+
+            assertEquals(77, viewModel.uiState.value.labPreviewCount)
             collectJob.cancel()
         }
 }

@@ -57,7 +57,7 @@ fun RelatedAnimeCarousel(
             contentPadding = PaddingValues(horizontal = 0.dp),
             modifier = Modifier.fillMaxWidth(),
         ) {
-            items(relatedAnime, key = { it.id }) { item ->
+            items(relatedAnime, key = { "${it.id}_${it.relationType}" }) { item ->
                 RelatedAnimeCard(
                     item = item,
                     onClick = { onAnimeClick(item.id) },

@@ -37,11 +37,28 @@ class UserAnimeListStatusRepositoryImpl
             withContext(ioDispatcher) {
                 val existingItem = userAnimeListDao.getUserAnimeById(animeId)
                 if (existingItem != null) {
-                    updateCachedAnimeStatus(animeId, params)
+                    val sanitizedParams =
+                        sanitizeEpisodeParams(params, existingItem.anime.numEpisodes)
+                    updateCachedAnimeStatus(animeId, sanitizedParams)
                 } else {
                     updateUncachedAnimeStatusOnline(animeId, params)
                 }
             }
+
+        private fun sanitizeEpisodeParams(
+            params: UpdateUserAnimeStatusParams,
+            totalEpisodes: Int?,
+        ): UpdateUserAnimeStatusParams {
+            val requested = params.numWatchedEpisodes ?: return params
+            val maxEpisodes = totalEpisodes?.takeIf { it > 0 }
+            val clamped =
+                if (maxEpisodes != null) {
+                    requested.coerceIn(0, maxEpisodes)
+                } else {
+                    requested.coerceAtLeast(0)
+                }
+            return params.copy(numWatchedEpisodes = clamped)
+        }
 
         private suspend fun updateCachedAnimeStatus(
             animeId: Long,

@@ -240,6 +240,62 @@ class UserAnimeListStatusRepositoryImplTest {
             assertEquals(1, fakePendingMutationScheduler.scheduleCallCount)
         }
 
+    @Test
+    fun `updateAnimeStatus when cached clamps episodes to known total`() =
+        runTest(testDispatcher) {
+            val animeId = 456L
+            fakeUserAnimeListDao.cachedUserAnimeMap[animeId] =
+                UserAnimeListItem(
+                    anime = createAnimeEntity(id = animeId, numEpisodes = 12),
+                    userAnime =
+                        UserAnimeListEntity(
+                            animeId = animeId,
+                            status = "watching",
+                            score = 8,
+                            numEpisodesWatched = 12,
+                            isRewatching = false,
+                            updatedAt = "2026-10-19T10:00:00Z",
+                        ),
+                )
+
+            val result =
+                repository.updateAnimeStatus(
+                    animeId = animeId,
+                    params = UpdateUserAnimeStatusParams(numWatchedEpisodes = 15),
+                )
+
+            assertTrue(result.isSuccess)
+            assertEquals(12, fakePendingMutationRepository.lastSavedParams?.numWatchedEpisodes)
+        }
+
+    @Test
+    fun `updateAnimeStatus when cached allows increment when total episodes is 0`() =
+        runTest(testDispatcher) {
+            val animeId = 789L
+            fakeUserAnimeListDao.cachedUserAnimeMap[animeId] =
+                UserAnimeListItem(
+                    anime = createAnimeEntity(id = animeId, numEpisodes = 0),
+                    userAnime =
+                        UserAnimeListEntity(
+                            animeId = animeId,
+                            status = "watching",
+                            score = 8,
+                            numEpisodesWatched = 50,
+                            isRewatching = false,
+                            updatedAt = "2026-10-19T10:00:00Z",
+                        ),
+                )
+
+            val result =
+                repository.updateAnimeStatus(
+                    animeId = animeId,
+                    params = UpdateUserAnimeStatusParams(numWatchedEpisodes = 51),
+                )
+
+            assertTrue(result.isSuccess)
+            assertEquals(51, fakePendingMutationRepository.lastSavedParams?.numWatchedEpisodes)
+        }
+
     private fun createAnimeEntity(
         id: Long = 123L,
         title: String = "Cached Anime",

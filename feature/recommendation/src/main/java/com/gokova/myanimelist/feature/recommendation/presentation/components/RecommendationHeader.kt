@@ -96,7 +96,7 @@ fun RecommendationHeader(
             }
 
             RecommendationRefreshButton(
-                isBusy = config.isRefreshing || config.isQueued,
+                isBusy = config.isRefreshing,
                 onRefreshClick = onRefreshClick,
             )
         }

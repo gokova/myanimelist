@@ -9,4 +9,6 @@ interface SearchRepository {
     suspend fun loadMore(nextUrl: String): Result<SearchResultPage>
 
     suspend fun aiSearchAnime(prompt: String): Result<AiSearchResult>
+
+    suspend fun hasConfiguredAiApiKey(): Boolean
 }

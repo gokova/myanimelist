@@ -52,6 +52,8 @@
     <string name="ai_search_empty_title">No matching anime found</string>
     <string name="ai_search_empty_description">The AI could not find suitable anime matching your prompt. Try adjusting your description.</string>
     <string name="ai_search_error_generic">AI search failed. Please verify your connection or API key.</string>
+    <string name="ai_search_error_missing_key">AI-assisted search requires a Gemini API key. Add your key in Profile settings.</string>
+    <string name="ai_search_error_invalid_key">Your Gemini API key is invalid or expired. Please update it in Profile settings.</string>
     <string name="ai_search_error_quota">AI search quota or rate limit exceeded. Please wait a moment.</string>
     <string name="ai_search_error_safety">The request was blocked by safety policy. Please refine your prompt.</string>
     <string name="ai_search_why_this_fits">Why this fits</string>

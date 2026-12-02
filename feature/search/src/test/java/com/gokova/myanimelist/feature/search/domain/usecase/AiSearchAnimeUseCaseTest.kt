@@ -80,5 +80,7 @@ class AiSearchAnimeUseCaseTest {
             lastPrompt = prompt
             return result
         }
+
+        override suspend fun hasConfiguredAiApiKey(): Boolean = true
     }
 }

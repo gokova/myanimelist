@@ -145,19 +145,21 @@ object AnimeDetailsMapper {
     }
 
     private fun AnimeDetailsDto.toRelatedAnimeList(): List<RelatedAnime> =
-        relatedAnime?.map { edge ->
-            val edgeEnTitle =
-                edge.node.alternativeTitles
-                    ?.en
-                    ?.takeIf { it.isNotBlank() }
-            RelatedAnime(
-                id = edge.node.id,
-                title = edgeEnTitle ?: edge.node.title,
-                thumbnailUrl = edge.node.mainPicture?.large ?: edge.node.mainPicture?.medium,
-                relationType = edge.relationType,
-                relationTypeFormatted = edge.relationTypeFormatted,
-            )
-        } ?: emptyList()
+        relatedAnime
+            ?.map { edge ->
+                val edgeEnTitle =
+                    edge.node.alternativeTitles
+                        ?.en
+                        ?.takeIf { it.isNotBlank() }
+                RelatedAnime(
+                    id = edge.node.id,
+                    title = edgeEnTitle ?: edge.node.title,
+                    thumbnailUrl = edge.node.mainPicture?.large ?: edge.node.mainPicture?.medium,
+                    relationType = edge.relationType,
+                    relationTypeFormatted = edge.relationTypeFormatted,
+                )
+            }?.distinctBy { it.id to it.relationType }
+            ?: emptyList()
 
     private fun AnimeDetailsDto.toDetailRecommendations(): List<DetailRecommendation> =
         recommendations?.take(MAX_RECOMMENDATIONS)?.map { edge ->

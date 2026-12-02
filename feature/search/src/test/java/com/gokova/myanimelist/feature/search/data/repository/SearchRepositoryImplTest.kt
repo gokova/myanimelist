@@ -28,6 +28,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -202,6 +203,19 @@ class SearchRepositoryImplTest {
             assertEquals(1, searchResult.items.size)
             assertEquals("Anime 1", searchResult.items[0].title)
             assertEquals("Gritty world and characters", searchResult.items[0].aiReason)
+        }
+
+    @Test
+    fun hasConfiguredAiApiKeyReflectsStoredPreferenceState() =
+        runTest(testDispatcher) {
+            fakeAiPreferences.setApiKey(null)
+            assertFalse(repository.hasConfiguredAiApiKey())
+
+            fakeAiPreferences.setApiKey("   ")
+            assertFalse(repository.hasConfiguredAiApiKey())
+
+            fakeAiPreferences.setApiKey("AIzaKey")
+            assertTrue(repository.hasConfiguredAiApiKey())
         }
 
     private fun createTestUserList(): List<UserAnimeListItem> =
